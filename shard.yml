@@ -1,0 +1,9 @@
+name: oqs
+version: 0.1.0
+
+authors:
+  - hahwul <hahwul@gmail.com>
+
+crystal: '>= 1.22.3'
+
+license: MIT

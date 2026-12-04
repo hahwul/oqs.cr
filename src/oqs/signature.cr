@@ -1,0 +1,168 @@
+module Oqs
+  # A stateless digital signature scheme backed by the linked liboqs.
+  class Signature
+    ML_DSA_44 = "ML-DSA-44"
+    ML_DSA_65 = "ML-DSA-65"
+    ML_DSA_87 = "ML-DSA-87"
+
+    private MAX_CONTEXT_SIZE = 255
+    private CATALOG          = AlgorithmCatalog.new(LibOQS.sig_alg_count) do |index|
+      name = String.new(LibOQS.sig_alg_identifier(LibC::SizeT.new(index)))
+      {name, LibOQS.sig_alg_is_enabled(name) != 0}
+    end
+
+    # Algorithm metadata. `signature_size` is the maximum encoded signature size.
+    record Details, name : String, version : String, claimed_nist_level : UInt8,
+      euf_cma : Bool, suf_cma : Bool, supports_context : Bool,
+      public_key_size : Int32, secret_key_size : Int32, signature_size : Int32
+
+    getter details : Details
+    @handle : NativeHandle(LibOQS::SIG)
+
+    # Returns the algorithm identifiers known to the linked library.
+    def self.supported_algorithms : Array(String)
+      CATALOG.supported_algorithms
+    end
+
+    # Returns the algorithms enabled in this build of liboqs.
+    def self.enabled_algorithms : Array(String)
+      CATALOG.enabled_algorithms
+    end
+
+    def self.supported?(name : String) : Bool
+      CATALOG.supported?(name)
+    end
+
+    def self.enabled?(name : String) : Bool
+      CATALOG.enabled?(name)
+    end
+
+    # Yields an instance and closes it when the block exits.
+    def self.open(name : String, &)
+      scheme = new(name)
+      begin
+        yield scheme
+      ensure
+        scheme.close
+      end
+    end
+
+    def initialize(name : String)
+      Internal.ensure_compatible!
+      unless algorithm = CATALOG.enabled_name(name)
+        raise UnsupportedAlgorithmError.new("signature algorithm #{name.inspect} is unavailable")
+      end
+
+      pointer = LibOQS.sig_new(algorithm)
+      raise OperationError.new("signature allocation", -1) if pointer.null?
+
+      details, handle = begin
+        native = pointer.value
+        details = Details.new(
+          String.new(native.method_name), String.new(native.alg_version), native.claimed_nist_level,
+          native.euf_cma, native.suf_cma, native.sig_with_ctx_support,
+          native.length_public_key.to_i, native.length_secret_key.to_i, native.length_signature.to_i
+        )
+        {details, NativeHandle.new(pointer) { |handle| LibOQS.sig_free(handle) }}
+      rescue ex
+        LibOQS.sig_free(pointer)
+        raise ex
+      end
+      @details = details
+      @handle = handle
+    end
+
+    # Returns whether the algorithm accepts a non-empty signing context.
+    def supports_context? : Bool
+      details.supports_context
+    end
+
+    def keypair : KeyPair
+      @handle.with_pointer do |pointer|
+        Internal.keypair(details.public_key_size, details.secret_key_size, "signature key generation") do |public_key, secret_key|
+          LibOQS.sig_keypair(pointer, public_key, secret_key)
+        end
+      end
+    end
+
+    # Signs the bytes of *message*. A non-empty *context* requires algorithm support.
+    def sign(message : Bytes | String, secret_key : Bytes, *, context : Bytes | String = "") : Bytes
+      @handle.with_pointer do |pointer|
+        Internal.require_size!(secret_key, details.secret_key_size, "secret key")
+        message, context = message.to_slice, context.to_slice
+        Internal.require_buffer!(message, "message")
+        validate_context!(context)
+        signature = Bytes.new(details.signature_size)
+        # A non-null pointer also works with native implementations that expect
+        # an address when the message has zero length.
+        empty = 0_u8
+        message_pointer = message.empty? ? pointerof(empty) : message.to_unsafe
+        message_size = LibC::SizeT.new(message.size)
+        signature_size = LibC::SizeT.new(0)
+
+        status = if context.empty?
+                   LibOQS.sig_sign(pointer, signature, pointerof(signature_size), message_pointer, message_size, secret_key)
+                 else
+                   LibOQS.sig_sign_with_ctx_str(pointer, signature, pointerof(signature_size),
+                     message_pointer, message_size, context, LibC::SizeT.new(context.size), secret_key)
+                 end
+        Internal.check_status!("signing", status)
+        unless 0 < signature_size <= signature.size
+          raise Error.new("liboqs returned an invalid signature size: #{signature_size}")
+        end
+        signature[0, signature_size.to_i]
+      end
+    end
+
+    # Returns whether the signature authenticates *message* with *public_key*.
+    # The same context used for signing must be supplied when verifying.
+    def verify(message : Bytes | String, signature : Bytes, public_key : Bytes, *, context : Bytes | String = "") : Bool
+      @handle.with_pointer do |pointer|
+        Internal.require_size!(public_key, details.public_key_size, "public key")
+        message, context = message.to_slice, context.to_slice
+        Internal.require_buffer!(message, "message")
+        Internal.require_buffer!(signature, "signature")
+        validate_context!(context)
+        return false if signature.empty? || signature.size > details.signature_size
+
+        empty = 0_u8
+        message_pointer = message.empty? ? pointerof(empty) : message.to_unsafe
+        message_size = LibC::SizeT.new(message.size)
+        signature_size = LibC::SizeT.new(signature.size)
+        status = if context.empty?
+                   LibOQS.sig_verify(pointer, message_pointer, message_size, signature, signature_size, public_key)
+                 else
+                   LibOQS.sig_verify_with_ctx_str(pointer, message_pointer, message_size,
+                     signature, signature_size, context, LibC::SizeT.new(context.size), public_key)
+                 end
+        status == 0
+      end
+    end
+
+    # Rejects new calls and waits for active calls before freeing the handle.
+    def close : Nil
+      @handle.close
+    end
+
+    def closed? : Bool
+      @handle.closed?
+    end
+
+    # :nodoc:
+    def dup
+      raise Error.new("Cannot duplicate a signature handle")
+    end
+
+    private def validate_context!(context : Bytes) : Nil
+      Internal.require_buffer!(context, "context")
+      return if context.empty?
+
+      unless supports_context?
+        raise UnsupportedOperationError.new("#{details.name} does not support signature contexts")
+      end
+      if context.size > MAX_CONTEXT_SIZE
+        raise ArgumentError.new("context must be at most #{MAX_CONTEXT_SIZE} bytes (got #{context.size})")
+      end
+    end
+  end
+end

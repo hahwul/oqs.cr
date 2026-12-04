@@ -1,0 +1,150 @@
+module Oqs
+  # A key encapsulation mechanism backed by the linked liboqs.
+  class KEM
+    ML_KEM_512  = "ML-KEM-512"
+    ML_KEM_768  = "ML-KEM-768"
+    ML_KEM_1024 = "ML-KEM-1024"
+
+    private CATALOG = AlgorithmCatalog.new(LibOQS.kem_alg_count) do |index|
+      name = String.new(LibOQS.kem_alg_identifier(LibC::SizeT.new(index)))
+      {name, LibOQS.kem_alg_is_enabled(name) != 0}
+    end
+
+    # Algorithm metadata. A zero seed size indicates a missing deterministic operation.
+    record Details, name : String, version : String, claimed_nist_level : UInt8,
+      ind_cca : Bool, public_key_size : Int32, secret_key_size : Int32,
+      ciphertext_size : Int32, shared_secret_size : Int32,
+      keypair_seed_size : Int32, encapsulation_seed_size : Int32
+
+    # A ciphertext to send to the recipient and the locally held shared secret.
+    record Encapsulation, ciphertext : Bytes, shared_secret : Bytes do
+      def inspect(io : IO) : Nil
+        io << "Oqs::KEM::Encapsulation(ciphertext: " << ciphertext.size << " bytes, shared_secret: [redacted])"
+      end
+    end
+
+    getter details : Details
+    @handle : NativeHandle(LibOQS::KEM)
+
+    # Returns the algorithm identifiers known to the linked library.
+    def self.supported_algorithms : Array(String)
+      CATALOG.supported_algorithms
+    end
+
+    # Returns the algorithms enabled in this build of liboqs.
+    def self.enabled_algorithms : Array(String)
+      CATALOG.enabled_algorithms
+    end
+
+    def self.supported?(name : String) : Bool
+      CATALOG.supported?(name)
+    end
+
+    def self.enabled?(name : String) : Bool
+      CATALOG.enabled?(name)
+    end
+
+    # Yields an instance and closes it when the block exits.
+    def self.open(name : String, &)
+      kem = new(name)
+      begin
+        yield kem
+      ensure
+        kem.close
+      end
+    end
+
+    def initialize(name : String)
+      Internal.ensure_compatible!
+      unless algorithm = CATALOG.enabled_name(name)
+        raise UnsupportedAlgorithmError.new("KEM #{name.inspect} is unavailable")
+      end
+
+      pointer = LibOQS.kem_new(algorithm)
+      raise OperationError.new("KEM allocation", -1) if pointer.null?
+
+      details, handle = begin
+        native = pointer.value
+        details = Details.new(
+          String.new(native.method_name), String.new(native.alg_version), native.claimed_nist_level,
+          native.ind_cca, native.length_public_key.to_i, native.length_secret_key.to_i,
+          native.length_ciphertext.to_i, native.length_shared_secret.to_i,
+          native.length_keypair_seed.to_i, native.length_encaps_seed.to_i
+        )
+        {details, NativeHandle.new(pointer) { |handle| LibOQS.kem_free(handle) }}
+      rescue ex
+        LibOQS.kem_free(pointer)
+        raise ex
+      end
+      @details = details
+      @handle = handle
+    end
+
+    # Generates a key pair. An explicit seed requests deterministic generation.
+    def keypair(*, seed : Bytes? = nil) : KeyPair
+      @handle.with_pointer do |pointer|
+        validate_seed!(seed, details.keypair_seed_size, "key generation") if seed
+        Internal.keypair(details.public_key_size, details.secret_key_size, "KEM key generation") do |public_key, secret_key|
+          if seed
+            LibOQS.kem_keypair_derand(pointer, public_key, secret_key, seed)
+          else
+            LibOQS.kem_keypair(pointer, public_key, secret_key)
+          end
+        end
+      end
+    end
+
+    # Encapsulates a shared secret for *public_key*. An explicit seed requests
+    # deterministic encapsulation.
+    def encapsulate(public_key : Bytes, *, seed : Bytes? = nil) : Encapsulation
+      @handle.with_pointer do |pointer|
+        Internal.require_size!(public_key, details.public_key_size, "public key")
+        validate_seed!(seed, details.encapsulation_seed_size, "encapsulation") if seed
+        ciphertext = Bytes.new(details.ciphertext_size)
+        shared_secret = Bytes.new(details.shared_secret_size)
+
+        status = if seed
+                   LibOQS.kem_encaps_derand(pointer, ciphertext, shared_secret, public_key, seed)
+                 else
+                   LibOQS.kem_encaps(pointer, ciphertext, shared_secret, public_key)
+                 end
+        Internal.check_status!("KEM encapsulation", status, clear_on_error: shared_secret)
+        Encapsulation.new(ciphertext, shared_secret)
+      end
+    end
+
+    # Recovers a shared secret. Algorithms with implicit rejection can return a
+    # different secret when a ciphertext of the correct size is invalid.
+    def decapsulate(ciphertext : Bytes, secret_key : Bytes) : Bytes
+      @handle.with_pointer do |pointer|
+        Internal.require_size!(ciphertext, details.ciphertext_size, "ciphertext")
+        Internal.require_size!(secret_key, details.secret_key_size, "secret key")
+        shared_secret = Bytes.new(details.shared_secret_size)
+        status = LibOQS.kem_decaps(pointer, shared_secret, ciphertext, secret_key)
+        Internal.check_status!("KEM decapsulation", status, clear_on_error: shared_secret)
+        shared_secret
+      end
+    end
+
+    # Rejects new calls and waits for active calls before freeing the handle.
+    def close : Nil
+      @handle.close
+    end
+
+    def closed? : Bool
+      @handle.closed?
+    end
+
+    # :nodoc:
+    def dup
+      raise Error.new("Cannot duplicate a KEM handle")
+    end
+
+    private def validate_seed!(seed : Bytes, size : Int32, operation : String) : Nil
+      if size == 0
+        raise UnsupportedOperationError.new("#{details.name} does not implement deterministic #{operation}")
+      end
+      Internal.require_size!(seed, size, "seed")
+    end
+  end
+end

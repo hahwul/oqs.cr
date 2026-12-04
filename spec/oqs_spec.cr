@@ -1,0 +1,249 @@
+require "./spec_helper"
+
+describe Oqs do
+  it "reports the linked library version" do
+    Oqs.liboqs_version.should start_with("0.16.")
+  end
+
+  it "generates random bytes and fills mutable buffers" do
+    first = Oqs.random_bytes(32)
+    second = Bytes.new(32)
+    Oqs.random_bytes!(second).to_unsafe.should eq(second.to_unsafe)
+    Oqs.secure_compare(first, second).should be_false
+    Oqs.random_bytes(0).should be_empty
+    expect_raises(ArgumentError) { Oqs.random_bytes(-1) }
+    expect_raises(ArgumentError) { Oqs.random_bytes!("read-only".to_slice) }
+  end
+
+  it "compares and wipes buffers without writing to read-only memory" do
+    original = Bytes[1, 2, 3]
+    copy = original.dup
+    Oqs.secure_compare(original, copy).should be_true
+    Oqs.cleanse(copy[1, 2])
+    copy.should eq(Bytes[1, 0, 0])
+    Oqs.secure_compare(original, copy).should be_false
+    Oqs.secure_compare(original, copy[0, 1]).should be_false
+    Oqs.secure_compare(Bytes.empty, Bytes.empty).should be_true
+    expect_raises(ArgumentError) { Oqs.cleanse("read-only".to_slice) }
+  end
+
+  it "rejects invalid pointer-backed slices and accepts empty slices" do
+    null_buffer = Bytes.new(Pointer(UInt8).null, 1)
+    negative_size = Bytes.new(Pointer(UInt8).null, -1)
+    expect_raises(ArgumentError) { Oqs.random_bytes!(null_buffer) }
+    expect_raises(ArgumentError) { Oqs.cleanse(negative_size) }
+    expect_raises(ArgumentError) { Oqs.secure_compare(Bytes[0], null_buffer) }
+    Oqs.random_bytes!(Bytes.empty).should be_empty
+    Oqs.cleanse(Bytes.empty)
+  end
+
+  it "redacts secrets when inspecting result records" do
+    pair = Oqs::KeyPair.new(Bytes[1], Bytes[123])
+    result = Oqs::KEM::Encapsulation.new(Bytes[1], Bytes[123])
+    pair.inspect.should contain("secret_key: [redacted]")
+    result.inspect.should contain("shared_secret: [redacted]")
+  end
+end
+
+describe "algorithm catalogs" do
+  it "returns independent arrays and accepts ASCII case variants" do
+    {Oqs::KEM, Oqs::Signature}.each do |family|
+      supported = family.supported_algorithms
+      enabled = family.enabled_algorithms
+      family.supported_algorithms.clear
+      family.enabled_algorithms.clear
+      family.supported_algorithms.should eq(supported)
+      family.enabled_algorithms.should eq(enabled)
+
+      enabled.each do |name|
+        family.supported?(name.downcase).should be_true
+        family.enabled?(name.upcase).should be_true
+      end
+      family.supported?("non-ASCII-₀").should be_false
+    end
+  end
+end
+
+describe Oqs::KEM do
+  it "discovers algorithms and rejects names that cannot be opened" do
+    Oqs::KEM.supported_algorithms.should contain(Oqs::KEM::ML_KEM_768)
+    Oqs::KEM.enabled_algorithms.should contain(Oqs::KEM::ML_KEM_768)
+    Oqs::KEM.supported?("ml-kem-768").should be_true
+    Oqs::KEM.enabled?("ml-kem-768").should be_true
+    Oqs::KEM.supported?("unknown").should be_false
+    Oqs::KEM.enabled?("ML-KEM-768\0invalid").should be_false
+    expect_raises(Oqs::UnsupportedAlgorithmError) { Oqs::KEM.new("unknown") }
+    Oqs::KEM.open("mL-keM-768", &.details.name).should eq(Oqs::KEM::ML_KEM_768)
+
+    if disabled = Oqs::KEM.supported_algorithms.find { |name| !Oqs::KEM.enabled?(name) }
+      Oqs::KEM.supported?(disabled).should be_true
+      expect_raises(Oqs::UnsupportedAlgorithmError) { Oqs::KEM.new(disabled) }
+    end
+  end
+
+  it "encapsulates and decapsulates between independent handles" do
+    Oqs::KEM.open(Oqs::KEM::ML_KEM_768) do |recipient|
+      recipient.details.name.should eq("ML-KEM-768")
+      recipient.details.claimed_nist_level.should eq(3)
+      recipient.details.ind_cca.should be_true
+      pair = recipient.keypair
+      pair.public_key.size.should eq(1184)
+      pair.secret_key.size.should eq(2400)
+
+      Oqs::KEM.open(Oqs::KEM::ML_KEM_768) do |sender|
+        result = sender.encapsulate(pair.public_key)
+        result.ciphertext.size.should eq(1088)
+        result.shared_secret.size.should eq(32)
+        recipient.decapsulate(result.ciphertext, pair.secret_key).should eq(result.shared_secret)
+
+        result.ciphertext[0] ^= 1_u8
+        recipient.decapsulate(result.ciphertext, pair.secret_key).should_not eq(result.shared_secret)
+      end
+    end
+  end
+
+  it "checks seed sizes and reproduces deterministic outputs" do
+    Oqs::KEM.open(Oqs::KEM::ML_KEM_768) do |kem|
+      key_seed = Bytes.new(kem.details.keypair_seed_size, 7_u8)
+      encapsulation_seed = Bytes.new(kem.details.encapsulation_seed_size, 13_u8)
+      pair = kem.keypair(seed: key_seed)
+      result = kem.encapsulate(pair.public_key, seed: encapsulation_seed)
+
+      pair.should eq(kem.keypair(seed: key_seed))
+      result.should eq(kem.encapsulate(pair.public_key, seed: encapsulation_seed))
+      kem.decapsulate(result.ciphertext, pair.secret_key).should eq(result.shared_secret)
+      expect_raises(ArgumentError) { kem.keypair(seed: Bytes.empty) }
+      expect_raises(ArgumentError) { kem.encapsulate(pair.public_key, seed: Bytes.empty) }
+    end
+  end
+
+  if Oqs::KEM.enabled?("FrodoKEM-640-AES")
+    it "rejects seeded operations on a KEM without deterministic variants" do
+      Oqs::KEM.open("FrodoKEM-640-AES") do |kem|
+        kem.details.keypair_seed_size.should eq(0)
+        kem.details.encapsulation_seed_size.should eq(0)
+        expect_raises(Oqs::UnsupportedOperationError) { kem.keypair(seed: Bytes.empty) }
+
+        pair = kem.keypair
+        expect_raises(Oqs::UnsupportedOperationError) { kem.encapsulate(pair.public_key, seed: Bytes.empty) }
+        result = kem.encapsulate(pair.public_key)
+        kem.decapsulate(result.ciphertext, pair.secret_key).should eq(result.shared_secret)
+      end
+    end
+  end
+
+  it "rejects malformed buffers before calling liboqs" do
+    Oqs::KEM.open(Oqs::KEM::ML_KEM_768) do |kem|
+      pair = kem.keypair
+      expect_raises(ArgumentError, /public key/) { kem.encapsulate(Bytes.empty) }
+      expect_raises(ArgumentError, /ciphertext/) { kem.decapsulate(Bytes.empty, pair.secret_key) }
+      ciphertext = kem.encapsulate(pair.public_key).ciphertext
+      expect_raises(ArgumentError, /secret key/) { kem.decapsulate(ciphertext, Bytes.empty) }
+
+      null_public_key = Bytes.new(Pointer(UInt8).null, kem.details.public_key_size)
+      null_seed = Bytes.new(Pointer(UInt8).null, kem.details.keypair_seed_size)
+      expect_raises(ArgumentError, /public key/) { kem.encapsulate(null_public_key) }
+      expect_raises(ArgumentError, /seed/) { kem.keypair(seed: null_seed) }
+    end
+  end
+
+  it "returns the block value and closes the instance when the block exits" do
+    kem = Oqs::KEM.open(Oqs::KEM::ML_KEM_768) { |handle| handle }
+    kem.closed?.should be_true
+    kem.close
+    expect_raises(Oqs::ClosedError) { kem.keypair }
+  end
+end
+
+describe Oqs::Signature do
+  it "discovers available signature algorithms" do
+    Oqs::Signature.supported_algorithms.should contain(Oqs::Signature::ML_DSA_44)
+    Oqs::Signature.enabled_algorithms.should contain(Oqs::Signature::ML_DSA_44)
+    Oqs::Signature.supported?("ml-dsa-44").should be_true
+    Oqs::Signature.enabled?("ML-DSA-44\0invalid").should be_false
+    expect_raises(Oqs::UnsupportedAlgorithmError) { Oqs::Signature.new("unknown") }
+    Oqs::Signature.open("mL-dSa-44", &.details.name).should eq(Oqs::Signature::ML_DSA_44)
+  end
+
+  it "signs and verifies messages and rejects modified or malformed signatures" do
+    Oqs::Signature.open(Oqs::Signature::ML_DSA_44) do |scheme|
+      pair = scheme.keypair
+      pair.public_key.size.should eq(1312)
+      pair.secret_key.size.should eq(2560)
+
+      signature = scheme.sign("message", pair.secret_key)
+      signature.size.should eq(2420)
+      scheme.verify("message", signature, pair.public_key).should be_true
+      scheme.verify("modified", signature, pair.public_key).should be_false
+      scheme.verify("message", signature[0, 1], pair.public_key).should be_false
+      scheme.verify("message", Bytes.empty, pair.public_key).should be_false
+      scheme.verify("message", Bytes.new(signature.size + 1), pair.public_key).should be_false
+      signature[0] ^= 1_u8
+      scheme.verify("message", signature, pair.public_key).should be_false
+
+      expect_raises(ArgumentError, /secret key/) { scheme.sign("message", Bytes.empty) }
+      expect_raises(ArgumentError, /public key/) { scheme.verify("message", signature, Bytes.empty) }
+    end
+  end
+
+  it "accepts an empty message and binds the signature to the binary context" do
+    Oqs::Signature.open(Oqs::Signature::ML_DSA_44) do |scheme|
+      scheme.supports_context?.should be_true
+      pair = scheme.keypair
+      context = Bytes[42, 0, 255]
+      signature = scheme.sign(Bytes.empty, pair.secret_key, context: context)
+      scheme.verify("", signature, pair.public_key, context: context).should be_true
+      scheme.verify("", signature, pair.public_key, context: "wrong").should be_false
+      scheme.verify("", signature, pair.public_key).should be_false
+
+      max_context = Bytes.new(255, 42_u8)
+      signature = scheme.sign("", pair.secret_key, context: max_context)
+      scheme.verify("", signature, pair.public_key, context: max_context).should be_true
+      expect_raises(ArgumentError, /context/) do
+        scheme.sign("", pair.secret_key, context: Bytes.new(256))
+      end
+    end
+  end
+
+  it "rejects invalid storage for native signing and verification inputs" do
+    Oqs::Signature.open(Oqs::Signature::ML_DSA_44) do |scheme|
+      pair = scheme.keypair
+      signature = scheme.sign("message", pair.secret_key)
+      null_input = Bytes.new(Pointer(UInt8).null, 1)
+
+      expect_raises(ArgumentError, /message/) { scheme.sign(null_input, pair.secret_key) }
+      expect_raises(ArgumentError, /signature/) { scheme.verify("message", null_input, pair.public_key) }
+      expect_raises(ArgumentError, /context/) do
+        scheme.verify("message", signature, pair.public_key, context: null_input)
+      end
+    end
+  end
+
+  if Oqs::Signature.enabled?("Falcon-512")
+    it "supports variable-length signatures for algorithms without contexts" do
+      Oqs::Signature.open("Falcon-512") do |scheme|
+        scheme.supports_context?.should be_false
+        pair = scheme.keypair
+        signature = scheme.sign("message", pair.secret_key)
+        signature.size.should be <= scheme.details.signature_size
+        scheme.verify("message", signature, pair.public_key).should be_true
+        expect_raises(Oqs::UnsupportedOperationError) do
+          scheme.sign("message", pair.secret_key, context: "unsupported")
+        end
+      end
+    end
+  end
+
+  it "closes the handle when a block raises" do
+    captured = nil
+    expect_raises(ArgumentError, "block failure") do
+      Oqs::Signature.open(Oqs::Signature::ML_DSA_44) do |scheme|
+        captured = scheme
+        raise ArgumentError.new("block failure")
+      end
+    end
+    scheme = captured.not_nil!
+    scheme.closed?.should be_true
+    expect_raises(Oqs::ClosedError) { scheme.keypair }
+  end
+end

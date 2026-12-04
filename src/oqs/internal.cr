@@ -1,0 +1,156 @@
+module Oqs
+  private module Internal
+    private COMPATIBLE_ABI = Oqs.liboqs_version.starts_with?("0.16.")
+
+    def self.ensure_compatible! : Nil
+      unless COMPATIBLE_ABI
+        raise LibraryVersionError.new("oqs requires liboqs 0.16.x (found #{Oqs.liboqs_version})")
+      end
+    end
+
+    def self.require_size!(buffer : Bytes, expected : Int32, name : String) : Nil
+      unless buffer.size == expected
+        raise ArgumentError.new("#{name} must be #{expected} bytes (got #{buffer.size})")
+      end
+      require_buffer!(buffer, name)
+    end
+
+    def self.require_buffer!(buffer : Bytes, name : String) : Nil
+      if buffer.size < 0 || (!buffer.empty? && buffer.to_unsafe.null?)
+        raise ArgumentError.new("#{name} has invalid backing storage")
+      end
+    end
+
+    def self.require_writable!(buffer : Bytes) : Nil
+      raise ArgumentError.new("buffer must be writable") if buffer.read_only?
+      require_buffer!(buffer, "buffer")
+    end
+
+    def self.keypair(public_key_size : Int32, secret_key_size : Int32, operation : String, &) : KeyPair
+      public_key = Bytes.new(public_key_size)
+      secret_key = Bytes.new(secret_key_size)
+      status = yield public_key, secret_key
+      check_status!(operation, status, clear_on_error: secret_key)
+      KeyPair.new(public_key, secret_key)
+    end
+
+    def self.check_status!(operation : String, status : Int32, *, clear_on_error : Bytes? = nil) : Nil
+      return if status == 0
+
+      Oqs.cleanse(clear_on_error) if clear_on_error
+      raise OperationError.new(operation, status)
+    end
+  end
+
+  private class AlgorithmCatalog
+    private record Entry, name : String, enabled : Bool
+
+    @entries = {} of String => Entry
+    @max_name_size = 0
+
+    def initialize(count : Int32, &)
+      @supported = Array(String).new(count)
+      @enabled = Array(String).new(count)
+
+      count.times do |index|
+        name, enabled = yield index
+        @supported << name
+        @enabled << name if enabled
+        entry = Entry.new(name, enabled)
+        @entries[name] = entry
+        @entries[name.downcase(:ascii)] = entry
+        @max_name_size = Math.max(@max_name_size, name.bytesize)
+      end
+    end
+
+    def supported_algorithms : Array(String)
+      @supported.dup
+    end
+
+    def enabled_algorithms : Array(String)
+      @enabled.dup
+    end
+
+    def supported?(name : String) : Bool
+      !lookup(name).nil?
+    end
+
+    def enabled?(name : String) : Bool
+      !enabled_name(name).nil?
+    end
+
+    def enabled_name(name : String) : String?
+      entry = lookup(name)
+      entry.name if entry && entry.enabled
+    end
+
+    private def lookup(name : String) : Entry?
+      return nil if name.bytesize > @max_name_size || !name.ascii_only?
+
+      @entries.fetch(name) { @entries[name.downcase(:ascii)]? }
+    end
+  end
+
+  private class NativeHandle(T)
+    # Native calls only read the method table. Protect its lifetime, including
+    # callers on system threads without a fiber scheduler.
+    @mutex = Thread::Mutex.new
+    @active_operations = 0
+    @closing = false
+    @drained : Thread::ConditionVariable?
+
+    def initialize(@pointer : Pointer(T), &@release : Pointer(T) -> Nil)
+    end
+
+    def with_pointer(&)
+      pointer = @mutex.synchronize do
+        raise ClosedError.new("algorithm is closed") if @closing
+        @active_operations += 1
+        @pointer
+      end
+
+      begin
+        yield pointer
+      ensure
+        finish_operation
+      end
+    end
+
+    def close : Nil
+      @mutex.synchronize do |mutex|
+        @closing = true
+        if @active_operations > 0
+          drained = @drained ||= Thread::ConditionVariable.new
+          while @active_operations > 0
+            drained.wait(mutex)
+          end
+        end
+        release
+      end
+    end
+
+    def closed? : Bool
+      @mutex.synchronize { @closing }
+    end
+
+    def finalize : Nil
+      release
+    end
+
+    # Keep this handle reachable through the call, then wake any closers.
+    @[NoInline]
+    private def finish_operation : Nil
+      @mutex.synchronize do
+        @active_operations -= 1
+        @drained.try(&.broadcast) if @active_operations == 0
+      end
+    end
+
+    private def release : Nil
+      unless @pointer.null?
+        @release.call(@pointer)
+        @pointer = Pointer(T).null
+      end
+    end
+  end
+end

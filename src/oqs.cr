@@ -1,0 +1,59 @@
+require "./oqs/lib_oqs"
+require "./oqs/errors"
+require "./oqs/internal"
+require "./oqs/kem"
+require "./oqs/signature"
+
+# Crystal bindings for the Open Quantum Safe liboqs library.
+module Oqs
+  VERSION = "0.1.0"
+
+  private LIBOQS_VERSION = String.new(LibOQS.version)
+
+  LibOQS.init
+
+  # A generated key pair. The caller owns both buffers and can wipe the secret
+  # key with `Oqs.cleanse` after its last use.
+  record KeyPair, public_key : Bytes, secret_key : Bytes do
+    def inspect(io : IO) : Nil
+      io << "Oqs::KeyPair(public_key: " << public_key.size << " bytes, secret_key: [redacted])"
+    end
+  end
+
+  # Returns the version reported by the linked liboqs.
+  def self.liboqs_version : String
+    LIBOQS_VERSION
+  end
+
+  # Returns *size* cryptographically random bytes from liboqs.
+  def self.random_bytes(size : Int) : Bytes
+    unless 0 <= size <= Int32::MAX
+      raise ArgumentError.new("size must be between 0 and #{Int32::MAX}")
+    end
+
+    random_bytes!(Bytes.new(size))
+  end
+
+  # Fills a writable *buffer* with cryptographically random bytes and returns it.
+  def self.random_bytes!(buffer : Bytes) : Bytes
+    Internal.require_writable!(buffer)
+    LibOQS.randombytes(buffer, LibC::SizeT.new(buffer.size)) unless buffer.empty?
+    buffer
+  end
+
+  # Wipes a writable *buffer* in place using liboqs.
+  def self.cleanse(buffer : Bytes) : Nil
+    Internal.require_writable!(buffer)
+    LibOQS.mem_cleanse(buffer.to_unsafe.as(Void*), LibC::SizeT.new(buffer.size)) unless buffer.empty?
+  end
+
+  # Compares contents in constant time when the buffers have equal lengths.
+  def self.secure_compare(a : Bytes, b : Bytes) : Bool
+    return false unless a.size == b.size
+    return true if a.empty?
+
+    Internal.require_buffer!(a, "first buffer")
+    Internal.require_buffer!(b, "second buffer")
+    LibOQS.mem_secure_bcmp(a.to_unsafe.as(Void*), b.to_unsafe.as(Void*), LibC::SizeT.new(a.size)) == 0
+  end
+end
