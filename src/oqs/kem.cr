@@ -71,7 +71,7 @@ module Oqs
           native.length_ciphertext.to_i, native.length_shared_secret.to_i,
           native.length_keypair_seed.to_i, native.length_encaps_seed.to_i
         )
-        {details, NativeHandle.new(pointer) { |handle| LibOQS.kem_free(handle) }}
+        {details, NativeHandle.new(pointer) { |native_handle| LibOQS.kem_free(native_handle) }}
       rescue ex
         LibOQS.kem_free(pointer)
         raise ex

@@ -1,16 +1,13 @@
 require "./oqs/lib_oqs"
 require "./oqs/errors"
-require "./oqs/internal"
-require "./oqs/kem"
-require "./oqs/signature"
 
 # Crystal bindings for the Open Quantum Safe liboqs library.
 module Oqs
   VERSION = "0.1.0"
 
-  private LIBOQS_VERSION = String.new(LibOQS.version)
-
+  # Initialize CPU dispatch before the algorithm catalogs query liboqs.
   LibOQS.init
+  private LIBOQS_VERSION = String.new(LibOQS.version)
 
   # A generated key pair. The caller owns both buffers and can wipe the secret
   # key with `Oqs.cleanse` after its last use.
@@ -49,11 +46,15 @@ module Oqs
 
   # Compares contents in constant time when the buffers have equal lengths.
   def self.secure_compare(a : Bytes, b : Bytes) : Bool
+    Internal.require_buffer!(a, "first buffer")
+    Internal.require_buffer!(b, "second buffer")
     return false unless a.size == b.size
     return true if a.empty?
 
-    Internal.require_buffer!(a, "first buffer")
-    Internal.require_buffer!(b, "second buffer")
     LibOQS.mem_secure_bcmp(a.to_unsafe.as(Void*), b.to_unsafe.as(Void*), LibC::SizeT.new(a.size)) == 0
   end
 end
+
+require "./oqs/internal"
+require "./oqs/kem"
+require "./oqs/signature"

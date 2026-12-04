@@ -33,6 +33,9 @@ describe Oqs do
     expect_raises(ArgumentError) { Oqs.random_bytes!(null_buffer) }
     expect_raises(ArgumentError) { Oqs.cleanse(negative_size) }
     expect_raises(ArgumentError) { Oqs.secure_compare(Bytes[0], null_buffer) }
+    expect_raises(ArgumentError, /first buffer/) { Oqs.secure_compare(null_buffer, Bytes.empty) }
+    expect_raises(ArgumentError, /second buffer/) { Oqs.secure_compare(Bytes.empty, null_buffer) }
+    expect_raises(ArgumentError, /first buffer/) { Oqs.secure_compare(negative_size, Bytes.empty) }
     Oqs.random_bytes!(Bytes.empty).should be_empty
     Oqs.cleanse(Bytes.empty)
   end
@@ -232,6 +235,14 @@ describe Oqs::Signature do
         end
       end
     end
+
+    it "reports a native signing failure for an invalid secret key" do
+      Oqs::Signature.open("Falcon-512") do |scheme|
+        expect_raises(Oqs::OperationError, /signing failed/) do
+          scheme.sign("message", Bytes.new(scheme.details.secret_key_size))
+        end
+      end
+    end
   end
 
   it "closes the handle when a block raises" do
@@ -242,7 +253,7 @@ describe Oqs::Signature do
         raise ArgumentError.new("block failure")
       end
     end
-    scheme = captured.not_nil!
+    scheme = captured || raise "signature block did not run"
     scheme.closed?.should be_true
     expect_raises(Oqs::ClosedError) { scheme.keypair }
   end

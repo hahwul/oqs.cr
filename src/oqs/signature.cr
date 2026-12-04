@@ -63,7 +63,7 @@ module Oqs
           native.euf_cma, native.suf_cma, native.sig_with_ctx_support,
           native.length_public_key.to_i, native.length_secret_key.to_i, native.length_signature.to_i
         )
-        {details, NativeHandle.new(pointer) { |handle| LibOQS.sig_free(handle) }}
+        {details, NativeHandle.new(pointer) { |native_handle| LibOQS.sig_free(native_handle) }}
       rescue ex
         LibOQS.sig_free(pointer)
         raise ex
@@ -106,8 +106,9 @@ module Oqs
                    LibOQS.sig_sign_with_ctx_str(pointer, signature, pointerof(signature_size),
                      message_pointer, message_size, context, LibC::SizeT.new(context.size), secret_key)
                  end
-        Internal.check_status!("signing", status)
+        Internal.check_status!("signing", status, clear_on_error: signature)
         unless 0 < signature_size <= signature.size
+          Oqs.cleanse(signature)
           raise Error.new("liboqs returned an invalid signature size: #{signature_size}")
         end
         signature[0, signature_size.to_i]

@@ -103,4 +103,11 @@ crystal spec
 crystal docs
 ```
 
+Run the full enabled-algorithm matrix when changing the native bindings or
+algorithm dispatch. This takes longer than the default specs.
+
+```sh
+OQS_FULL_MATRIX=1 crystal spec spec/algorithm_matrix_spec.cr
+```
+
 Released under the [MIT license](LICENSE).
