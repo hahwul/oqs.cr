@@ -110,4 +110,13 @@ algorithm dispatch. This takes longer than the default specs.
 OQS_FULL_MATRIX=1 crystal spec spec/algorithm_matrix_spec.cr
 ```
 
+Exercise malformed native inputs with a reproducible mutation seed. Set
+`OQS_MUTATION_SEED` to vary the input stream and `OQS_MUTATION_ITERATIONS` to
+extend the run. CI also runs this spec against an ASan/UBSan-instrumented
+liboqs build; the Crystal runtime itself is not instrumented.
+
+```sh
+OQS_MUTATION_STRESS=1 OQS_MUTATION_ITERATIONS=10000 crystal spec spec/input_mutation_spec.cr
+```
+
 Released under the [MIT license](LICENSE).
