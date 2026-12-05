@@ -73,9 +73,7 @@ describe "algorithm catalogs" do
       Oqs::Signature.enabled_algorithms.should eq([Oqs::Signature::ML_DSA_44])
 
       {Oqs::KEM, Oqs::Signature}.each do |family|
-        disabled = family.supported_algorithms.find { |name| !family.enabled?(name) }
-        disabled.should_not be_nil
-        name = disabled.not_nil!
+        name = family.supported_algorithms.find { |algorithm| !family.enabled?(algorithm) } || raise "no disabled algorithm"
         family.supported?(name).should be_true
         expect_raises(Oqs::UnsupportedAlgorithmError) { family.new(name) }
       end
