@@ -66,11 +66,16 @@ if ENV["OQS_FULL_MATRIX"]? == "1"
           scheme.verify(Bytes.empty, Bytes.new(signature.size), pair.public_key).should be_false
           scheme.verify(Bytes.empty, signature, Bytes.new(scheme.details.public_key_size)).should be_false
 
+          message = Bytes[0, 1, 255, 0]
+          binary_signature = scheme.sign(message, pair.secret_key)
+          scheme.verify(message, binary_signature, pair.public_key).should be_true
+          scheme.verify(Bytes[0, 1, 254, 0], binary_signature, pair.public_key).should be_false
+
           if scheme.supports_context?
             context = Bytes[0, 255, 1]
-            contextual = scheme.sign(Bytes.empty, pair.secret_key, context: context)
-            scheme.verify(Bytes.empty, contextual, pair.public_key, context: context).should be_true
-            scheme.verify(Bytes.empty, contextual, pair.public_key, context: Bytes[0, 255, 2]).should be_false
+            contextual = scheme.sign(message, pair.secret_key, context: context)
+            scheme.verify(message, contextual, pair.public_key, context: context).should be_true
+            scheme.verify(message, contextual, pair.public_key, context: Bytes[0, 255, 2]).should be_false
           else
             expect_raises(Oqs::UnsupportedOperationError) do
               scheme.sign(Bytes.empty, pair.secret_key, context: Bytes[1])
