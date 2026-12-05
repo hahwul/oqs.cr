@@ -66,6 +66,21 @@ describe "algorithm catalogs" do
       family.supported?("non-ASCII-₀").should be_false
     end
   end
+
+  if ENV["OQS_EXPECT_MINIMAL"]? == "1"
+    it "keeps known but disabled algorithms unavailable in a minimal build" do
+      Oqs::KEM.enabled_algorithms.should eq([Oqs::KEM::ML_KEM_768])
+      Oqs::Signature.enabled_algorithms.should eq([Oqs::Signature::ML_DSA_44])
+
+      {Oqs::KEM, Oqs::Signature}.each do |family|
+        disabled = family.supported_algorithms.find { |name| !family.enabled?(name) }
+        disabled.should_not be_nil
+        name = disabled.not_nil!
+        family.supported?(name).should be_true
+        expect_raises(Oqs::UnsupportedAlgorithmError) { family.new(name) }
+      end
+    end
+  end
 end
 
 describe Oqs::KEM do

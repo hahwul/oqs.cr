@@ -38,3 +38,17 @@ jobs:
         run: OQS_FULL_MATRIX=1 crystal spec spec/algorithm_matrix_spec.cr
       - name: Build documentation
         run: crystal docs
+      - name: Build minimal liboqs 0.16.0
+        run: |
+          cmake -S "$RUNNER_TEMP/liboqs-src" -B "$RUNNER_TEMP/liboqs-minimal-build" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+            -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF \
+            '-DOQS_MINIMAL_BUILD=KEM_ml_kem_768;SIG_ml_dsa_44' \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/liboqs-minimal" -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build "$RUNNER_TEMP/liboqs-minimal-build" --parallel 2
+          cmake --install "$RUNNER_TEMP/liboqs-minimal-build"
+      - name: Run specs with disabled algorithms
+        run: |
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/liboqs-minimal/lib/pkgconfig"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/liboqs-minimal/lib"
+          OQS_EXPECT_MINIMAL=1 OQS_FULL_MATRIX=1 crystal spec
