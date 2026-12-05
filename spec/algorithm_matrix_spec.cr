@@ -10,6 +10,13 @@ if ENV["OQS_FULL_MATRIX"]? == "1"
           result = kem.encapsulate(pair.public_key)
           recovered = kem.decapsulate(result.ciphertext, pair.secret_key)
           Oqs.secure_compare(result.shared_secret, recovered).should be_true
+
+          begin
+            rejected = kem.decapsulate(Bytes.new(kem.details.ciphertext_size), pair.secret_key)
+            Oqs.cleanse(rejected)
+          rescue Oqs::OperationError
+            # Some KEMs reject malformed ciphertexts explicitly; others derive a different secret.
+          end
         ensure
           Oqs.cleanse(pair.secret_key) if pair
           Oqs.cleanse(result.shared_secret) if result
@@ -56,6 +63,8 @@ if ENV["OQS_FULL_MATRIX"]? == "1"
           signature = scheme.sign(Bytes.empty, pair.secret_key)
           scheme.verify(Bytes.empty, signature, pair.public_key).should be_true
           scheme.verify("changed", signature, pair.public_key).should be_false
+          scheme.verify(Bytes.empty, Bytes.new(signature.size), pair.public_key).should be_false
+          scheme.verify(Bytes.empty, signature, Bytes.new(scheme.details.public_key_size)).should be_false
 
           if scheme.supports_context?
             context = Bytes[0, 255, 1]
