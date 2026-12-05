@@ -1,4 +1,5 @@
 require "./spec_helper"
+require "digest/sha256"
 
 describe Oqs do
   it "reports the linked library version" do
@@ -33,6 +34,9 @@ describe Oqs do
     expect_raises(ArgumentError) { Oqs.random_bytes!(null_buffer) }
     expect_raises(ArgumentError) { Oqs.cleanse(negative_size) }
     expect_raises(ArgumentError) { Oqs.secure_compare(Bytes[0], null_buffer) }
+    expect_raises(ArgumentError, /first buffer/) { Oqs.secure_compare(null_buffer, Bytes.empty) }
+    expect_raises(ArgumentError, /second buffer/) { Oqs.secure_compare(Bytes.empty, null_buffer) }
+    expect_raises(ArgumentError, /first buffer/) { Oqs.secure_compare(negative_size, Bytes.empty) }
     Oqs.random_bytes!(Bytes.empty).should be_empty
     Oqs.cleanse(Bytes.empty)
   end
@@ -60,6 +64,19 @@ describe "algorithm catalogs" do
         family.enabled?(name.upcase).should be_true
       end
       family.supported?("non-ASCII-₀").should be_false
+    end
+  end
+
+  if ENV["OQS_EXPECT_MINIMAL"]? == "1"
+    it "keeps known but disabled algorithms unavailable in a minimal build" do
+      Oqs::KEM.enabled_algorithms.should eq([Oqs::KEM::ML_KEM_768])
+      Oqs::Signature.enabled_algorithms.should eq([Oqs::Signature::ML_DSA_44])
+
+      {Oqs::KEM, Oqs::Signature}.each do |family|
+        name = family.supported_algorithms.find { |algorithm| !family.enabled?(algorithm) } || raise "no disabled algorithm"
+        family.supported?(name).should be_true
+        expect_raises(Oqs::UnsupportedAlgorithmError) { family.new(name) }
+      end
     end
   end
 end
@@ -112,6 +129,11 @@ describe Oqs::KEM do
       pair.should eq(kem.keypair(seed: key_seed))
       result.should eq(kem.encapsulate(pair.public_key, seed: encapsulation_seed))
       kem.decapsulate(result.ciphertext, pair.secret_key).should eq(result.shared_secret)
+      # Reference outputs from the liboqs 0.16.0 C API with these fixed seeds.
+      Digest::SHA256.hexdigest(pair.public_key).should eq("c12e9e39db6758fc2ba63a638785b04f8efe3d7df23ba09803b4e39ba2fbc707")
+      Digest::SHA256.hexdigest(pair.secret_key).should eq("fa1a6e96a5d916dc57c6df997a16962bb066f918fbcadf75204b30e62ff7fad0")
+      Digest::SHA256.hexdigest(result.ciphertext).should eq("965400780370b76f6769104a12aa9b7a12dfe123d21f733a5759135d6697d3d0")
+      Digest::SHA256.hexdigest(result.shared_secret).should eq("41f0a74a59c862470dd46fcd3601a2c3983607d61c77c37d5df8b0351bf5d017")
       expect_raises(ArgumentError) { kem.keypair(seed: Bytes.empty) }
       expect_raises(ArgumentError) { kem.encapsulate(pair.public_key, seed: Bytes.empty) }
     end
@@ -232,6 +254,14 @@ describe Oqs::Signature do
         end
       end
     end
+
+    it "reports a native signing failure for an invalid secret key" do
+      Oqs::Signature.open("Falcon-512") do |scheme|
+        expect_raises(Oqs::OperationError, /signing failed/) do
+          scheme.sign("message", Bytes.new(scheme.details.secret_key_size))
+        end
+      end
+    end
   end
 
   it "closes the handle when a block raises" do
@@ -242,7 +272,7 @@ describe Oqs::Signature do
         raise ArgumentError.new("block failure")
       end
     end
-    scheme = captured.not_nil!
+    scheme = captured || raise "signature block did not run"
     scheme.closed?.should be_true
     expect_raises(Oqs::ClosedError) { scheme.keypair }
   end

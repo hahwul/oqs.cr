@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: 1.22.3
+      - name: Install native build tools
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake pkg-config
+      - name: Build liboqs 0.16.0
+        run: |
+          git clone --branch 0.16.0 --depth 1 https://github.com/open-quantum-safe/liboqs.git "$RUNNER_TEMP/liboqs-src"
+          cmake -S "$RUNNER_TEMP/liboqs-src" -B "$RUNNER_TEMP/liboqs-build" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+            -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/liboqs" -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build "$RUNNER_TEMP/liboqs-build" --parallel 2
+          cmake --install "$RUNNER_TEMP/liboqs-build"
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/liboqs/lib/pkgconfig"
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/liboqs/lib" >> "$GITHUB_ENV"
+          pkg-config --modversion liboqs
+      - name: Check formatting
+        run: crystal tool format --check src spec
+      - name: Run specs
+        run: crystal spec
+      - name: Run enabled-algorithm matrix
+        run: OQS_FULL_MATRIX=1 crystal spec spec/algorithm_matrix_spec.cr
+      - name: Build documentation
+        run: crystal docs
+      - name: Build minimal liboqs 0.16.0
+        run: |
+          cmake -S "$RUNNER_TEMP/liboqs-src" -B "$RUNNER_TEMP/liboqs-minimal-build" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+            -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF \
+            '-DOQS_MINIMAL_BUILD=KEM_ml_kem_768;SIG_ml_dsa_44' \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/liboqs-minimal" -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build "$RUNNER_TEMP/liboqs-minimal-build" --parallel 2
+          cmake --install "$RUNNER_TEMP/liboqs-minimal-build"
+      - name: Run specs with disabled algorithms
+        run: |
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/liboqs-minimal/lib/pkgconfig"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/liboqs-minimal/lib"
+          OQS_EXPECT_MINIMAL=1 OQS_FULL_MATRIX=1 crystal spec

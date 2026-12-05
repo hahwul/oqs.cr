@@ -6,7 +6,7 @@ module Oqs
       releases = Pointer(Atomic(Int32)).malloc(1, Atomic(Int32).new(0))
       entered = Atomic(Int32).new(0)
       finish = Atomic(Bool).new(false)
-      handle = NativeHandle.new(releases) { |pointer| pointer.value.add(1) }
+      handle = NativeHandle.new(releases, &.value.add(1))
       timeout = Time.instant + 5.seconds
       workers = Array.new(2) do
         Thread.new do
