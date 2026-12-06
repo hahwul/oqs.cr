@@ -91,6 +91,8 @@ Messages and contexts accept `String` or `Bytes`. An empty message is valid. A n
 - `Oqs::KEM.enabled_algorithms` and `Oqs::Signature.enabled_algorithms` return identifiers available in the linked build. `supported_algorithms` includes algorithms the library knows about even when compiled out. Both classes also provide `enabled?` and `supported?`.
 - Each instance exposes `details` with its canonical name, upstream algorithm version, claimed NIST security level, and buffer sizes.
 - `open` closes the native handle when its block exits. With `new`, use `close` when finished. Handles support concurrent operations. Closing a handle rejects new operations and waits for active calls to finish. Keep input buffers unchanged until their calls return, and wipe writable secret keys, seeds, and shared secrets after their last use with `Oqs.cleanse`.
+- On a `Thread` that has used liboqs, call `Oqs.thread_stop` after its last liboqs operation and before the thread exits, preferably in an `ensure` block. This releases thread-local OpenSSL state when liboqs uses OpenSSL.
+- `KeyPair#==` and `KEM::Encapsulation#==` compare their secret fields with `Oqs.secure_compare`. Use `Oqs.secure_compare` directly for standalone secret buffers of equal length.
 - Unknown or disabled algorithm names raise `Oqs::UnsupportedAlgorithmError`. Invalid input sizes and malformed pointer-backed slices raise `ArgumentError`. Signature verification returns `false` for invalid signature bytes.
 
 ## Development

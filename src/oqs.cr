@@ -12,6 +12,12 @@ module Oqs
   # A generated key pair. The caller owns both buffers and can wipe the secret
   # key with `Oqs.cleanse` after its last use.
   record KeyPair, public_key : Bytes, secret_key : Bytes do
+    # Compare the secret even when the public keys differ.
+    def ==(other : self) : Bool
+      secrets_equal = Oqs.secure_compare(secret_key, other.secret_key)
+      public_key == other.public_key && secrets_equal
+    end
+
     def inspect(io : IO) : Nil
       io << "Oqs::KeyPair(public_key: " << public_key.size << " bytes, secret_key: [redacted])"
     end
@@ -20,6 +26,12 @@ module Oqs
   # Returns the version reported by the linked liboqs.
   def self.liboqs_version : String
     LIBOQS_VERSION
+  end
+
+  # Releases liboqs/OpenSSL thread-local state on the current thread.
+  # Call this after the thread's last liboqs operation, before it exits.
+  def self.thread_stop : Nil
+    LibOQS.thread_stop
   end
 
   # Returns *size* cryptographically random bytes from liboqs.

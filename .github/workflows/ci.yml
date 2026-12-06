@@ -63,16 +63,18 @@ jobs:
         with:
           crystal: 1.22.3
       - name: Install native build tools
-        run: brew install cmake pkgconf
-      - name: Build liboqs 0.16.0
+        run: brew install cmake pkgconf openssl@3
+      - name: Build liboqs 0.16.0 with OpenSSL
         run: |
           git clone --branch 0.16.0 --depth 1 https://github.com/open-quantum-safe/liboqs.git "$RUNNER_TEMP/liboqs-src"
           cmake -S "$RUNNER_TEMP/liboqs-src" -B "$RUNNER_TEMP/liboqs-build" \
             -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
-            -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF \
+            -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=ON \
+            -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
             -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/liboqs" -DCMAKE_INSTALL_LIBDIR=lib
           cmake --build "$RUNNER_TEMP/liboqs-build" --parallel 3
           cmake --install "$RUNNER_TEMP/liboqs-build"
+          grep -q '^#define OQS_USE_OPENSSL 1$' "$RUNNER_TEMP/liboqs/include/oqs/oqsconfig.h"
           echo "PKG_CONFIG_PATH=$RUNNER_TEMP/liboqs/lib/pkgconfig" >> "$GITHUB_ENV"
       - name: Run specs and enabled-algorithm matrix
         run: |
