@@ -34,6 +34,8 @@ jobs:
         run: crystal tool format --check src spec
       - name: Run specs
         run: crystal spec
+      - name: Run release concurrency specs
+        run: crystal spec --release spec/native_handle_spec.cr
       - name: Run enabled-algorithm matrix
         run: OQS_FULL_MATRIX=1 crystal spec spec/algorithm_matrix_spec.cr
       - name: Build documentation
