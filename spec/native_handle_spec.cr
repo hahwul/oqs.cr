@@ -43,5 +43,84 @@ module Oqs
       handle.close
       releases.value.get.should eq(1)
     end
+
+    it "releases the pointer when an active operation raises during close" do
+      releases = Pointer(Atomic(Int32)).malloc(1, Atomic(Int32).new(0))
+      entered = Atomic(Bool).new(false)
+      fail_operation = Atomic(Bool).new(false)
+      handle = NativeHandle.new(releases, &.value.add(1))
+      timeout = Time.instant + 5.seconds
+
+      worker = Thread.new do
+        handle.with_pointer do
+          entered.set(true)
+          until fail_operation.get || Time.instant >= timeout
+            Thread.sleep(1.millisecond)
+          end
+          raise ArgumentError.new("operation failure")
+        end
+      end
+
+      until entered.get
+        raise "operation did not start" if Time.instant >= timeout
+        sleep 1.millisecond
+      end
+      closer = Thread.new { handle.close }
+
+      begin
+        until handle.closed?
+          raise "close did not start" if Time.instant >= timeout
+          sleep 1.millisecond
+        end
+        releases.value.get.should eq(0)
+      ensure
+        fail_operation.set(true)
+        expect_raises(ArgumentError, "operation failure") { worker.join }
+        closer.join
+      end
+
+      releases.value.get.should eq(1)
+    end
+  end
+end
+
+describe "shared algorithm handles" do
+  it "runs KEM and signature operations concurrently on the same handles" do
+    Oqs::KEM.open(Oqs::KEM::ML_KEM_768) do |kem|
+      Oqs::Signature.open(Oqs::Signature::ML_DSA_44) do |scheme|
+        ready = Atomic(Int32).new(0)
+        workers = Array.new(4) do |worker|
+          Thread.new do
+            ready.add(1)
+            until ready.get == 4
+              Thread.sleep(1.millisecond)
+            end
+
+            100.times do |iteration|
+              kem_pair = kem.keypair
+              encapsulation = kem.encapsulate(kem_pair.public_key)
+              recovered = kem.decapsulate(encapsulation.ciphertext, kem_pair.secret_key)
+              begin
+                Oqs.secure_compare(encapsulation.shared_secret, recovered).should be_true
+
+                signature_pair = scheme.keypair
+                begin
+                  message = "worker #{worker}, iteration #{iteration}"
+                  signature = scheme.sign(message, signature_pair.secret_key, context: "concurrent")
+                  scheme.verify(message, signature, signature_pair.public_key, context: "concurrent").should be_true
+                ensure
+                  Oqs.cleanse(signature_pair.secret_key)
+                end
+              ensure
+                Oqs.cleanse(kem_pair.secret_key)
+                Oqs.cleanse(encapsulation.shared_secret)
+                Oqs.cleanse(recovered)
+              end
+            end
+          end
+        end
+        workers.each(&.join)
+      end
+    end
   end
 end
