@@ -47,6 +47,18 @@ describe Oqs do
     pair.inspect.should contain("secret_key: [redacted]")
     result.inspect.should contain("shared_secret: [redacted]")
   end
+
+  it "compares secret-bearing records correctly" do
+    pair = Oqs::KeyPair.new(Bytes[1], Bytes[2, 3])
+    pair.should eq(Oqs::KeyPair.new(Bytes[1], Bytes[2, 3]))
+    pair.should_not eq(Oqs::KeyPair.new(Bytes[0], Bytes[2, 3]))
+    pair.should_not eq(Oqs::KeyPair.new(Bytes[1], Bytes[2, 4]))
+
+    result = Oqs::KEM::Encapsulation.new(Bytes[1], Bytes[2, 3])
+    result.should eq(Oqs::KEM::Encapsulation.new(Bytes[1], Bytes[2, 3]))
+    result.should_not eq(Oqs::KEM::Encapsulation.new(Bytes[0], Bytes[2, 3]))
+    result.should_not eq(Oqs::KEM::Encapsulation.new(Bytes[1], Bytes[2, 4]))
+  end
 end
 
 describe "algorithm catalogs" do

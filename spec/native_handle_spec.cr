@@ -117,6 +117,8 @@ describe "shared algorithm handles" do
                 Oqs.cleanse(recovered)
               end
             end
+          ensure
+            Oqs.thread_stop
           end
         end
         workers.each(&.join)

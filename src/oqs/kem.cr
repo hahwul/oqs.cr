@@ -18,6 +18,12 @@ module Oqs
 
     # A ciphertext to send to the recipient and the locally held shared secret.
     record Encapsulation, ciphertext : Bytes, shared_secret : Bytes do
+      # Compare the secret even when the ciphertexts differ.
+      def ==(other : self) : Bool
+        secrets_equal = Oqs.secure_compare(shared_secret, other.shared_secret)
+        ciphertext == other.ciphertext && secrets_equal
+      end
+
       def inspect(io : IO) : Nil
         io << "Oqs::KEM::Encapsulation(ciphertext: " << ciphertext.size << " bytes, shared_secret: [redacted])"
       end

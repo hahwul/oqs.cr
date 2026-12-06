@@ -29,6 +29,7 @@ module Oqs
     end
 
     fun init = OQS_init : Void
+    fun thread_stop = OQS_thread_stop : Void
     fun version = OQS_version : UInt8*
     fun randombytes = OQS_randombytes(buffer : UInt8*, size : LibC::SizeT) : Void
     fun mem_cleanse = OQS_MEM_cleanse(buffer : Void*, size : LibC::SizeT) : Void
