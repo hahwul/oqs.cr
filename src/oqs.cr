@@ -18,6 +18,11 @@ module Oqs
       public_key == other.public_key && secrets_equal
     end
 
+    # Hash only the public key so the hash never depends on secret bytes.
+    def hash(hasher)
+      public_key.hash(hasher)
+    end
+
     def inspect(io : IO) : Nil
       io << "Oqs::KeyPair(public_key: " << public_key.size << " bytes, secret_key: [redacted])"
     end

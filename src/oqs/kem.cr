@@ -24,6 +24,11 @@ module Oqs
         ciphertext == other.ciphertext && secrets_equal
       end
 
+      # Hash only the ciphertext so the hash never depends on secret bytes.
+      def hash(hasher)
+        ciphertext.hash(hasher)
+      end
+
       def inspect(io : IO) : Nil
         io << "Oqs::KEM::Encapsulation(ciphertext: " << ciphertext.size << " bytes, shared_secret: [redacted])"
       end
