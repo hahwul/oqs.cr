@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -39,7 +42,7 @@ jobs:
       - name: Run enabled-algorithm matrix
         run: OQS_FULL_MATRIX=1 crystal spec spec/algorithm_matrix_spec.cr
       - name: Build documentation
-        run: crystal docs
+        run: crystal docs --output=api-docs
       - name: Build minimal liboqs 0.16.0
         run: |
           cmake -S "$RUNNER_TEMP/liboqs-src" -B "$RUNNER_TEMP/liboqs-minimal-build" \
