@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://hahwul.github.io/oqs.cr/sitemap.xml
+Sitemap: https://oqs.cr.hahwul.com/sitemap.xml

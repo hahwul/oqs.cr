@@ -6,18 +6,18 @@ Documentation for oqs.cr, Crystal bindings for Open Quantum Safe's liboqs.
 
 ## Pages
 
-- [oqs.cr](https://hahwul.github.io/oqs.cr/): Crystal bindings for Open Quantum Safe's liboqs
+- [oqs.cr](https://oqs.cr.hahwul.com/): Crystal bindings for Open Quantum Safe's liboqs
 
 ## API Reference
 
-- [Oqs::KEM](https://hahwul.github.io/oqs.cr/api-reference/kem/): Key generation, encapsulation, and decapsulation
-- [Oqs::Signature](https://hahwul.github.io/oqs.cr/api-reference/signature/): Stateless signature generation and verification
-- [Utilities and Errors](https://hahwul.github.io/oqs.cr/api-reference/utilities/): Random bytes, buffer cleansing, constant-time comparison, and error types
+- [Oqs::KEM](https://oqs.cr.hahwul.com/api-reference/kem/): Key generation, encapsulation, and decapsulation
+- [Oqs::Signature](https://oqs.cr.hahwul.com/api-reference/signature/): Stateless signature generation and verification
+- [Utilities and Errors](https://oqs.cr.hahwul.com/api-reference/utilities/): Random bytes, buffer cleansing, constant-time comparison, and error types
 
 ## User Guide
 
-- [Digital Signatures](https://hahwul.github.io/oqs.cr/user-guide/digital-signatures/): Sign a message and verify it with a public key
-- [Getting Started](https://hahwul.github.io/oqs.cr/user-guide/getting-started/): Install the native library and add the Crystal shard
-- [Key Encapsulation](https://hahwul.github.io/oqs.cr/user-guide/key-encapsulation/): Establish a shared secret with ML-KEM
-- [Handles and Secret Buffers](https://hahwul.github.io/oqs.cr/user-guide/resource-management/): Manage liboqs handles, thread state, and secret buffers
+- [Digital Signatures](https://oqs.cr.hahwul.com/user-guide/digital-signatures/): Sign a message and verify it with a public key
+- [Getting Started](https://oqs.cr.hahwul.com/user-guide/getting-started/): Install the native library and add the Crystal shard
+- [Key Encapsulation](https://oqs.cr.hahwul.com/user-guide/key-encapsulation/): Establish a shared secret with ML-KEM
+- [Handles and Secret Buffers](https://oqs.cr.hahwul.com/user-guide/resource-management/): Manage liboqs handles, thread state, and secret buffers
 
