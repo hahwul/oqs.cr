@@ -117,6 +117,8 @@ module Oqs
 
     # Returns whether the signature authenticates *message* with *public_key*.
     # The same context used for signing must be supplied when verifying.
+    # Empty signatures and signatures larger than `details.signature_size`
+    # return `false`. An incorrectly sized public key raises `ArgumentError`.
     def verify(message : Bytes | String, signature : Bytes, public_key : Bytes, *, context : Bytes | String = "") : Bool
       @handle.with_pointer do |pointer|
         Internal.require_size!(public_key, @details.public_key_size, "public key")
