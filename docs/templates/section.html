@@ -1,0 +1,20 @@
+{% include "header.html" %}
+{% include "partials/nav.html" %}
+{% include "partials/search.html" %}
+<div class="docs-container">
+{% include "partials/sidebar.html" %}
+  <main id="main" class="docs-main">
+    {% if page.title is present %}<h1>{{ page.title | e }}</h1>{% endif %}
+    {% if page.description is present %}<p class="lede">{{ page.description | e }}</p>{% endif %}
+    {{ content }}
+    <h2 class="section-index-title">In This Section</h2>
+    <div class="section-cards">
+      {% for p in section.pages | sort(attribute="path") | sort(attribute="weight") %}{% if not p.is_index %}
+      <a class="section-card" href="{{ base_url }}{{ p.url }}">
+        <span class="section-card-title">{{ p.title | e }}</span>
+        {% if p.description is present %}<span class="section-card-desc">{{ p.description | e }}</span>{% endif %}
+      </a>
+      {% endif %}{% endfor %}
+    </div>
+    {{ pagination }}
+{% include "footer.html" %}

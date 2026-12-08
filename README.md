@@ -4,6 +4,8 @@
 
 The API follows the operations in the Go and Rust bindings and uses Crystal's `Bytes`, block-scoped handles, and exceptions. [liboqs-go](https://github.com/open-quantum-safe/liboqs-go) · [liboqs-rust](https://github.com/open-quantum-safe/liboqs-rust)
 
+[Documentation](https://hahwul.github.io/oqs.cr/) covers installation, usage, and the public API.
+
 ## Installation
 
 Requires Crystal 1.22.3 or later and a system installation of **liboqs 0.16.x**. The shard uses `pkg-config` to find the library.
@@ -104,7 +106,7 @@ The specs use liboqs with ML-KEM-768 and ML-DSA-44 enabled. Additional specs cov
 ```sh
 crystal tool format --check src spec
 crystal spec
-crystal docs
+crystal docs --output=api-docs
 ```
 
 Run the full enabled-algorithm matrix when changing the native bindings or
@@ -122,5 +124,7 @@ liboqs build; the Crystal runtime itself is not instrumented.
 ```sh
 OQS_MUTATION_STRESS=1 OQS_MUTATION_ITERATIONS=10000 crystal spec spec/input_mutation_spec.cr
 ```
+
+The documentation site lives in [`docs/`](docs/). Run `hwaro serve` from that directory for local editing. The Hwaro workflow publishes documentation changes on `main` to `gh-pages` and uses the configured Pages custom domain on subsequent deployments.
 
 Released under the [MIT license](LICENSE).
