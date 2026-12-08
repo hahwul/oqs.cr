@@ -74,12 +74,12 @@ module Oqs
 
     # Returns whether the algorithm accepts a non-empty signing context.
     def supports_context? : Bool
-      details.supports_context
+      @details.supports_context
     end
 
     def keypair : KeyPair
       @handle.with_pointer do |pointer|
-        Internal.keypair(details.public_key_size, details.secret_key_size, "signature key generation") do |public_key, secret_key|
+        Internal.keypair(@details.public_key_size, @details.secret_key_size, "signature key generation") do |public_key, secret_key|
           LibOQS.sig_keypair(pointer, public_key, secret_key)
         end
       end
@@ -88,11 +88,11 @@ module Oqs
     # Signs the bytes of *message*. A non-empty *context* requires algorithm support.
     def sign(message : Bytes | String, secret_key : Bytes, *, context : Bytes | String = "") : Bytes
       @handle.with_pointer do |pointer|
-        Internal.require_size!(secret_key, details.secret_key_size, "secret key")
+        Internal.require_size!(secret_key, @details.secret_key_size, "secret key")
         message, context = message.to_slice, context.to_slice
         Internal.require_buffer!(message, "message")
         validate_context!(context)
-        signature = Bytes.new(details.signature_size)
+        signature = Bytes.new(@details.signature_size)
         # A non-null pointer also works with native implementations that expect
         # an address when the message has zero length.
         empty = 0_u8
@@ -117,14 +117,16 @@ module Oqs
 
     # Returns whether the signature authenticates *message* with *public_key*.
     # The same context used for signing must be supplied when verifying.
+    # Empty signatures and signatures larger than `details.signature_size`
+    # return `false`. An incorrectly sized public key raises `ArgumentError`.
     def verify(message : Bytes | String, signature : Bytes, public_key : Bytes, *, context : Bytes | String = "") : Bool
       @handle.with_pointer do |pointer|
-        Internal.require_size!(public_key, details.public_key_size, "public key")
+        Internal.require_size!(public_key, @details.public_key_size, "public key")
         message, context = message.to_slice, context.to_slice
         Internal.require_buffer!(message, "message")
         Internal.require_buffer!(signature, "signature")
         validate_context!(context)
-        return false if signature.empty? || signature.size > details.signature_size
+        return false if signature.empty? || signature.size > @details.signature_size
 
         empty = 0_u8
         message_pointer = message.empty? ? pointerof(empty) : message.to_unsafe
@@ -158,8 +160,8 @@ module Oqs
       Internal.require_buffer!(context, "context")
       return if context.empty?
 
-      unless supports_context?
-        raise UnsupportedOperationError.new("#{details.name} does not support signature contexts")
+      unless @details.supports_context
+        raise UnsupportedOperationError.new("#{@details.name} does not support signature contexts")
       end
       if context.size > MAX_CONTEXT_SIZE
         raise ArgumentError.new("context must be at most #{MAX_CONTEXT_SIZE} bytes (got #{context.size})")

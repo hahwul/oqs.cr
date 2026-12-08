@@ -95,7 +95,7 @@ Messages and contexts accept `String` or `Bytes`. An empty message is valid. A n
 - `open` closes the native handle when its block exits. With `new`, use `close` when finished. Handles support concurrent operations. Closing a handle rejects new operations and waits for active calls to finish. Keep input buffers unchanged until their calls return, and wipe writable secret keys, seeds, and shared secrets after their last use with `Oqs.cleanse`.
 - On a `Thread` that has used liboqs, call `Oqs.thread_stop` after its last liboqs operation and before the thread exits, preferably in an `ensure` block. This releases thread-local OpenSSL state when liboqs uses OpenSSL.
 - `KeyPair#==` and `KEM::Encapsulation#==` compare their secret fields with `Oqs.secure_compare`. Use `Oqs.secure_compare` directly for standalone secret buffers of equal length.
-- Unknown or disabled algorithm names raise `Oqs::UnsupportedAlgorithmError`. Invalid input sizes and non-empty slices with a null backing pointer raise `ArgumentError`. If you create a slice from a raw pointer, keep its storage valid for the call. Signature verification returns `false` for invalid signature bytes.
+- Unknown or disabled algorithm names raise `Oqs::UnsupportedAlgorithmError`. Incorrectly sized keys, seeds, and KEM ciphertexts raise `ArgumentError` for supported operations. Non-empty slices with a null backing pointer also raise `ArgumentError`. If you create a slice from a raw pointer, keep its storage valid for the call. Signature verification returns `false` for invalid signatures, including empty or oversized signatures.
 
 ## Development
 
