@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Random bytes, buffer cleansing, constant-time comparison, and error types">
+  <title>Utilities and Errors - oqs.cr</title>
+  <script>(function(){try{var t=localStorage.getItem("hwaro-theme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t)}}catch(e){}})()</script>
+  <meta property="og:title" content="Utilities and Errors">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://hahwul.github.io/oqs.cr/api-reference/utilities/">
+  <meta property="og:description" content="Random bytes, buffer cleansing, constant-time comparison, and error types">
+  <meta property="og:image" content="https://hahwul.github.io/oqs.cr/og-images/api-reference-utilities.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Utilities and Errors">
+  <meta name="twitter:description" content="Random bytes, buffer cleansing, constant-time comparison, and error types">
+  <meta name="twitter:image" content="https://hahwul.github.io/oqs.cr/og-images/api-reference-utilities.png">
+  <link rel="canonical" href="https://hahwul.github.io/oqs.cr/api-reference/utilities/">
+  <link rel="stylesheet" href="https://hahwul.github.io/oqs.cr/css/style.css">
+  
+  <meta name="apple-mobile-web-app-title" content="oqs.cr">
+
+</head>
+<body data-section="api-reference">
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="docs-header">
+  <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sidebar">
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h12M2 8h12M2 11.5h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+  </button>
+  <a href="https://hahwul.github.io/oqs.cr/" class="logo">oqs.cr <span>Documentation</span></a>
+  <nav class="header-nav" aria-label="Sections">
+    <a href="https://hahwul.github.io/oqs.cr/user-guide/">User Guide</a><a href="https://hahwul.github.io/oqs.cr/api-reference/" class="active">API Reference</a>
+  </nav>
+  <div class="header-right">
+    <button class="search-trigger" type="button" onclick="openSearch()" title="Search (⌘K)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Search</span>
+      <kbd>&#8984;K</kbd>
+    </button>
+    <button class="theme-toggle" type="button" data-mode="auto" aria-label="Theme: auto" title="Theme: auto">
+      <svg class="tt-auto" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+      <svg class="tt-light" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 .9v2M8 13.1v2M.9 8h2M13.1 8h2M2.98 2.98l1.42 1.42M11.6 11.6l1.42 1.42M13.02 2.98L11.6 4.4M4.4 11.6l-1.42 1.42" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <svg class="tt-dark" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.4 9.9A5.8 5.8 0 0 1 6.1 2.6a5.8 5.8 0 1 0 7.3 7.3z" fill="currentColor"/></svg>
+    </button>
+    <a class="gh-link" href="https://github.com/hahwul/oqs.cr" aria-label="GitHub repository">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+    </a>
+  </div>
+</header>
+<div class="search-overlay" id="searchOverlay" onclick="if(event.target===this)closeSearch()">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="search" id="searchInput" aria-label="Search" placeholder="Search documentation..." autocomplete="off">
+      <kbd onclick="closeSearch()">ESC</kbd>
+    </div>
+    <div class="search-results" id="searchResults"></div>
+  </div>
+</div>
+<div class="docs-container">
+<aside class="docs-sidebar" id="sidebar">
+
+  
+  <div class="sidebar-section">
+    <div class="sidebar-title">User Guide</div>
+    <ul class="sidebar-links">
+      <li><a href="https://hahwul.github.io/oqs.cr/user-guide/">Overview</a></li>
+      
+      <li><a href="https://hahwul.github.io/oqs.cr/user-guide/getting-started/">Getting Started</a></li>
+      
+      <li><a href="https://hahwul.github.io/oqs.cr/user-guide/key-encapsulation/">Key Encapsulation</a></li>
+      
+      <li><a href="https://hahwul.github.io/oqs.cr/user-guide/digital-signatures/">Digital Signatures</a></li>
+      
+      <li><a href="https://hahwul.github.io/oqs.cr/user-guide/resource-management/">Handles and Secret Buffers</a></li>
+      
+    </ul>
+  </div>
+  
+  <div class="sidebar-section">
+    <div class="sidebar-title">API Reference</div>
+    <ul class="sidebar-links">
+      <li><a href="https://hahwul.github.io/oqs.cr/api-reference/">Overview</a></li>
+      
+      <li><a href="https://hahwul.github.io/oqs.cr/api-reference/kem/">Oqs::KEM</a></li>
+      
+      <li><a href="https://hahwul.github.io/oqs.cr/api-reference/signature/">Oqs::Signature</a></li>
+      
+      <li><a href="https://hahwul.github.io/oqs.cr/api-reference/utilities/" class="active" aria-current="page">Utilities and Errors</a></li>
+      
+    </ul>
+  </div>
+  
+</aside>
+<div class="sidebar-scrim"></div>
+  <main id="main" class="docs-main">
+    <h1>Utilities and Errors</h1>
+    <p class="lede">Random bytes, buffer cleansing, constant-time comparison, and error types</p>
+    <table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Oqs.liboqs_version</code></td>
+<td>Returns the version of the linked native library</td>
+</tr>
+<tr>
+<td><code>Oqs.random_bytes(size)</code></td>
+<td>Allocates and returns cryptographically random bytes</td>
+</tr>
+<tr>
+<td><code>Oqs.random_bytes!(buffer)</code></td>
+<td>Fills and returns the supplied writable <code>Bytes</code></td>
+</tr>
+<tr>
+<td><code>Oqs.cleanse(buffer)</code></td>
+<td>Clears a writable <code>Bytes</code> in place</td>
+</tr>
+<tr>
+<td><code>Oqs.secure_compare(a, b)</code></td>
+<td>Compares equal-length buffers in constant time and returns <code>false</code> for different lengths</td>
+</tr>
+<tr>
+<td><code>Oqs.thread_stop</code></td>
+<td>Releases liboqs thread-local state on the calling thread</td>
+</tr>
+</tbody>
+</table>
+<p><code>random_bytes</code> accepts sizes from zero to <code>Int32::MAX</code>. <code>random_bytes!</code> and <code>cleanse</code> raise <code>ArgumentError</code> on read-only buffers.</p>
+<p><code>Oqs::KeyPair</code> and <code>Oqs::KEM::Encapsulation</code> redact their secret fields in <code>inspect</code>. Their equality methods compare the secret fields with <code>Oqs.secure_compare</code>. Their hashes use the public key or ciphertext.</p>
+<h2 id="errors">Errors</h2>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>When it is raised</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Oqs::LibraryVersionError</code></td>
+<td>A handle requires a compatible liboqs 0.16.x build</td>
+</tr>
+<tr>
+<td><code>Oqs::UnsupportedAlgorithmError</code></td>
+<td>The algorithm is unknown or disabled</td>
+</tr>
+<tr>
+<td><code>Oqs::UnsupportedOperationError</code></td>
+<td>The algorithm lacks the requested variant or context support</td>
+</tr>
+<tr>
+<td><code>Oqs::ClosedError</code></td>
+<td>An operation was requested on a closed handle</td>
+</tr>
+<tr>
+<td><code>Oqs::OperationError</code></td>
+<td>A native allocation or operation failed. Read <code>status</code> for the native error code</td>
+</tr>
+<tr>
+<td><code>ArgumentError</code></td>
+<td>A buffer has an invalid size or backing pointer, a writable buffer is required, or a context exceeds its size limit</td>
+</tr>
+</tbody>
+</table>
+
+    
+    <nav class="page-nav" aria-label="Adjacent pages">
+      
+      <a class="page-nav-link page-nav-prev" href="https://hahwul.github.io/oqs.cr/api-reference/signature/" rel="prev">
+        <span class="page-nav-label">Previous</span>
+        <span class="page-nav-title">Oqs::Signature</span>
+      </a>
+      
+      
+    </nav>
+    
+    <div class="docs-footer">
+      <p>oqs.cr documentation</p>
+      <div class="docs-footer-links">
+        <a href="https://github.com/hahwul/oqs.cr">GitHub</a>
+        <a href="https://github.com/hahwul/hwaro">Built with Hwaro</a>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="https://hahwul.github.io/oqs.cr/js/search.js"></script>
+<script>
+(function () {
+  var KEY = "hwaro-theme";
+  var MODES = ["auto", "light", "dark"];
+  var root = document.documentElement;
+  var btn = document.querySelector(".theme-toggle");
+  if (!btn) return;
+  function apply(mode) {
+    if (mode === "auto") {
+      root.removeAttribute("data-theme");
+      try { localStorage.removeItem(KEY); } catch (e) {}
+    } else {
+      root.setAttribute("data-theme", mode);
+      try { localStorage.setItem(KEY, mode); } catch (e) {}
+    }
+    btn.setAttribute("data-mode", mode);
+    btn.setAttribute("aria-label", "Theme: " + mode);
+    btn.title = "Theme: " + mode;
+  }
+  var stored = "auto";
+  try { var t = localStorage.getItem(KEY); if (t === "light" || t === "dark") stored = t; } catch (e) {}
+  btn.addEventListener("click", function () {
+    apply(MODES[(MODES.indexOf(btn.getAttribute("data-mode")) + 1) % MODES.length]);
+  });
+  apply(stored);
+})();
+(function () {
+  var btn = document.querySelector(".nav-toggle");
+  var scrim = document.querySelector(".sidebar-scrim");
+  var sidebar = document.getElementById("sidebar");
+  if (!btn) return;
+  function set(open) {
+    document.body.classList.toggle("nav-open", open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  btn.addEventListener("click", function () {
+    set(!document.body.classList.contains("nav-open"));
+  });
+  if (scrim) scrim.addEventListener("click", function () { set(false); });
+  if (sidebar) sidebar.addEventListener("click", function (e) {
+    if (e.target.closest("a")) set(false);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") set(false);
+  });
+})();
+</script>
+
+</body>
+</html>

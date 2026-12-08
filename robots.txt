@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hahwul.github.io/oqs.cr/sitemap.xml
