@@ -59,6 +59,18 @@ describe Oqs do
     result.should_not eq(Oqs::KEM::Encapsulation.new(Bytes[0], Bytes[2, 3]))
     result.should_not eq(Oqs::KEM::Encapsulation.new(Bytes[1], Bytes[2, 4]))
   end
+
+  it "hashes secret-bearing records using only their public fields" do
+    pair = Oqs::KeyPair.new(Bytes[1], Bytes[2, 3])
+    other_pair = pair.copy_with(secret_key: Bytes[2, 4])
+    pair.hash.should eq(other_pair.hash)
+    {pair => 1, other_pair => 2}[pair.clone].should eq(1)
+
+    result = Oqs::KEM::Encapsulation.new(Bytes[1], Bytes[2, 3])
+    other_result = result.copy_with(shared_secret: Bytes[2, 4])
+    result.hash.should eq(other_result.hash)
+    {result => 1, other_result => 2}[result.clone].should eq(1)
+  end
 end
 
 describe "algorithm catalogs" do

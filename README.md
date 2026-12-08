@@ -46,7 +46,9 @@ sed 's/-L\${libdir}/-L"${libdir}"/; s/-I\${includedir}/-I"${includedir}"/' \
   "$liboqs_pc" > "$liboqs_pc.tmp" && mv "$liboqs_pc.tmp" "$liboqs_pc"
 ```
 
-Pass `--link-flags="-Wl,-rpath,\"$liboqs_prefix/lib\""` to `crystal run`, `crystal build`, or `crystal spec` so the dynamic loader can find a custom install at runtime.
+For a custom shared install, pass `--link-flags="-Wl,-rpath,\"$liboqs_prefix/lib\""` to `crystal run`, `crystal build`, or `crystal spec` so the dynamic loader can find liboqs at runtime.
+
+If your liboqs installation provides only a static archive (`liboqs.a`), pass `--link-flags="$(pkg-config --static --libs liboqs)"` to the Crystal command. This includes private dependencies such as OpenSSL that Crystal's default pkg-config lookup omits.
 
 ## Key encapsulation
 
@@ -66,7 +68,7 @@ ensure
 end
 ```
 
-The ciphertext is sent to the recipient, who recovers the shared secret with their secret key. `keypair(seed: ...)` and `encapsulate(public_key, seed: ...)` use the deterministic variants where available. Query `details.keypair_seed_size` and `details.encapsulation_seed_size` for the required sizes. A size of zero means the variant is unavailable. Algorithms with implicit rejection can return a different shared secret for an invalid ciphertext of the correct size.
+The ciphertext is sent to the recipient, who recovers the shared secret with their secret key. `keypair(seed: ...)` and `encapsulate(public_key, seed: ...)` use the deterministic variants where available. Query `details.keypair_seed_size` and `details.encapsulation_seed_size` for the required sizes. A size of zero means the variant is unavailable. An explicit seed supplies all randomness for that operation. Use fresh `Oqs.random_bytes` seeds when you need independent outputs, and protect each seed as you would the secret it produces. Algorithms with implicit rejection can return a different shared secret for an invalid ciphertext of the correct size.
 
 ## Digital signatures
 
@@ -93,7 +95,7 @@ Messages and contexts accept `String` or `Bytes`. An empty message is valid. A n
 - `open` closes the native handle when its block exits. With `new`, use `close` when finished. Handles support concurrent operations. Closing a handle rejects new operations and waits for active calls to finish. Keep input buffers unchanged until their calls return, and wipe writable secret keys, seeds, and shared secrets after their last use with `Oqs.cleanse`.
 - On a `Thread` that has used liboqs, call `Oqs.thread_stop` after its last liboqs operation and before the thread exits, preferably in an `ensure` block. This releases thread-local OpenSSL state when liboqs uses OpenSSL.
 - `KeyPair#==` and `KEM::Encapsulation#==` compare their secret fields with `Oqs.secure_compare`. Use `Oqs.secure_compare` directly for standalone secret buffers of equal length.
-- Unknown or disabled algorithm names raise `Oqs::UnsupportedAlgorithmError`. Invalid input sizes and malformed pointer-backed slices raise `ArgumentError`. Signature verification returns `false` for invalid signature bytes.
+- Unknown or disabled algorithm names raise `Oqs::UnsupportedAlgorithmError`. Invalid input sizes and non-empty slices with a null backing pointer raise `ArgumentError`. If you create a slice from a raw pointer, keep its storage valid for the call. Signature verification returns `false` for invalid signature bytes.
 
 ## Development
 
