@@ -46,7 +46,9 @@ sed 's/-L\${libdir}/-L"${libdir}"/; s/-I\${includedir}/-I"${includedir}"/' \
   "$liboqs_pc" > "$liboqs_pc.tmp" && mv "$liboqs_pc.tmp" "$liboqs_pc"
 ```
 
-Pass `--link-flags="-Wl,-rpath,\"$liboqs_prefix/lib\""` to `crystal run`, `crystal build`, or `crystal spec` so the dynamic loader can find a custom install at runtime.
+For a custom shared install, pass `--link-flags="-Wl,-rpath,\"$liboqs_prefix/lib\""` to `crystal run`, `crystal build`, or `crystal spec` so the dynamic loader can find liboqs at runtime.
+
+If your liboqs installation provides only a static archive (`liboqs.a`), pass `--link-flags="$(pkg-config --static --libs liboqs)"` to the Crystal command. This includes private dependencies such as OpenSSL that Crystal's default pkg-config lookup omits.
 
 ## Key encapsulation
 
