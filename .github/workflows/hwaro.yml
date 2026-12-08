@@ -29,6 +29,11 @@ jobs:
         with:
           build_dir: docs
           build_only: true
+      - name: Verify GitHub Pages files
+        run: |
+          test -r docs/public/index.html
+          test -s docs/public/index.html
+          test -f docs/public/.nojekyll
 
   deploy:
     runs-on: ubuntu-latest
@@ -59,10 +64,11 @@ jobs:
           build_dir: docs
           build_flags: ${{ steps.domain.outputs.build_flags }}
           build_only: true
-      - name: Prepare GitHub Pages files
+      - name: Verify GitHub Pages files
         run: |
+          test -r docs/public/index.html
           test -s docs/public/index.html
-          touch docs/public/.nojekyll
+          test -f docs/public/.nojekyll
       - name: Publish gh-pages
         uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
