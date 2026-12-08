@@ -1,0 +1,72 @@
+name: Hwaro CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/hwaro.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/hwaro.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build documentation
+        uses: hahwul/hwaro@6da8f2855c3549f271bd89693874323e49197bd6 # v1.1.0
+        with:
+          build_dir: docs
+          build_only: true
+
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read GitHub Pages custom domain
+        id: domain
+        shell: bash
+        run: |
+          pages_ref=$(git ls-remote origin refs/heads/gh-pages)
+          if [[ -n "$pages_ref" ]]; then
+            git fetch --depth=1 origin refs/heads/gh-pages
+            domain=$(git show FETCH_HEAD:CNAME 2>/dev/null || true)
+            if [[ "$domain" =~ ^[A-Za-z0-9.-]+$ ]]; then
+              printf 'build_flags=--base-url https://%s\n' "$domain" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Build documentation
+        uses: hahwul/hwaro@6da8f2855c3549f271bd89693874323e49197bd6 # v1.1.0
+        with:
+          build_dir: docs
+          build_flags: ${{ steps.domain.outputs.build_flags }}
+          build_only: true
+      - name: Prepare GitHub Pages files
+        run: |
+          test -s docs/public/index.html
+          touch docs/public/.nojekyll
+      - name: Publish gh-pages
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
+        with:
+          branch: gh-pages
+          folder: docs/public
+          clean-exclude: CNAME
+          force: false
