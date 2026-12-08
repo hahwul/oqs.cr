@@ -91,7 +91,8 @@ module Oqs
       @handle = handle
     end
 
-    # Generates a key pair. An explicit seed requests deterministic generation.
+    # Generates a key pair. An explicit seed supplies all randomness for
+    # deterministic generation and must be kept as private as the secret key.
     def keypair(*, seed : Bytes? = nil) : KeyPair
       @handle.with_pointer do |pointer|
         validate_seed!(seed, details.keypair_seed_size, "key generation") if seed
@@ -105,8 +106,9 @@ module Oqs
       end
     end
 
-    # Encapsulates a shared secret for *public_key*. An explicit seed requests
-    # deterministic encapsulation.
+    # Encapsulates a shared secret for *public_key*. An explicit seed supplies
+    # all randomness for deterministic encapsulation and must be kept as
+    # private as the shared secret.
     def encapsulate(public_key : Bytes, *, seed : Bytes? = nil) : Encapsulation
       @handle.with_pointer do |pointer|
         Internal.require_size!(public_key, details.public_key_size, "public key")
