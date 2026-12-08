@@ -1,6 +1,30 @@
 require "./spec_helper"
 require "digest/sha256"
 
+private class ObservedKEM < Oqs::KEM
+  getter details_reads = 0
+
+  def details : Oqs::KEM::Details
+    @details_reads += 1
+    super
+  end
+end
+
+private class ObservedSignature < Oqs::Signature
+  getter details_reads = 0
+  getter context_reads = 0
+
+  def details : Oqs::Signature::Details
+    @details_reads += 1
+    super
+  end
+
+  def supports_context? : Bool
+    @context_reads += 1
+    super
+  end
+end
+
 describe Oqs do
   it "reports the linked library version" do
     Oqs.liboqs_version.should start_with("0.16.")
@@ -106,6 +130,20 @@ describe "algorithm catalogs" do
 end
 
 describe Oqs::KEM do
+  it "uses its native metadata without calling an overridden reader" do
+    ObservedKEM.open(Oqs::KEM::ML_KEM_768) do |kem|
+      pair = kem.keypair
+      result = kem.encapsulate(pair.public_key)
+      recovered = kem.decapsulate(result.ciphertext, pair.secret_key)
+      Oqs.secure_compare(recovered, result.shared_secret).should be_true
+      kem.details_reads.should eq(0)
+    ensure
+      Oqs.cleanse(pair.secret_key) if pair
+      Oqs.cleanse(result.shared_secret) if result
+      Oqs.cleanse(recovered) if recovered
+    end
+  end
+
   it "discovers algorithms and rejects names that cannot be opened" do
     Oqs::KEM.supported_algorithms.should contain(Oqs::KEM::ML_KEM_768)
     Oqs::KEM.enabled_algorithms.should contain(Oqs::KEM::ML_KEM_768)
@@ -202,6 +240,18 @@ describe Oqs::KEM do
 end
 
 describe Oqs::Signature do
+  it "uses its native metadata without calling overridden readers" do
+    ObservedSignature.open(Oqs::Signature::ML_DSA_44) do |scheme|
+      pair = scheme.keypair
+      signature = scheme.sign("message", pair.secret_key, context: "example")
+      scheme.verify("message", signature, pair.public_key, context: "example").should be_true
+      scheme.details_reads.should eq(0)
+      scheme.context_reads.should eq(0)
+    ensure
+      Oqs.cleanse(pair.secret_key) if pair
+    end
+  end
+
   it "discovers available signature algorithms" do
     Oqs::Signature.supported_algorithms.should contain(Oqs::Signature::ML_DSA_44)
     Oqs::Signature.enabled_algorithms.should contain(Oqs::Signature::ML_DSA_44)

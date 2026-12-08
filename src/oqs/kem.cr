@@ -95,8 +95,8 @@ module Oqs
     # deterministic generation and must be kept as private as the secret key.
     def keypair(*, seed : Bytes? = nil) : KeyPair
       @handle.with_pointer do |pointer|
-        validate_seed!(seed, details.keypair_seed_size, "key generation") if seed
-        Internal.keypair(details.public_key_size, details.secret_key_size, "KEM key generation") do |public_key, secret_key|
+        validate_seed!(seed, @details.keypair_seed_size, "key generation") if seed
+        Internal.keypair(@details.public_key_size, @details.secret_key_size, "KEM key generation") do |public_key, secret_key|
           if seed
             LibOQS.kem_keypair_derand(pointer, public_key, secret_key, seed)
           else
@@ -111,10 +111,10 @@ module Oqs
     # private as the shared secret.
     def encapsulate(public_key : Bytes, *, seed : Bytes? = nil) : Encapsulation
       @handle.with_pointer do |pointer|
-        Internal.require_size!(public_key, details.public_key_size, "public key")
-        validate_seed!(seed, details.encapsulation_seed_size, "encapsulation") if seed
-        ciphertext = Bytes.new(details.ciphertext_size)
-        shared_secret = Bytes.new(details.shared_secret_size)
+        Internal.require_size!(public_key, @details.public_key_size, "public key")
+        validate_seed!(seed, @details.encapsulation_seed_size, "encapsulation") if seed
+        ciphertext = Bytes.new(@details.ciphertext_size)
+        shared_secret = Bytes.new(@details.shared_secret_size)
 
         status = if seed
                    LibOQS.kem_encaps_derand(pointer, ciphertext, shared_secret, public_key, seed)
@@ -130,9 +130,9 @@ module Oqs
     # different secret when a ciphertext of the correct size is invalid.
     def decapsulate(ciphertext : Bytes, secret_key : Bytes) : Bytes
       @handle.with_pointer do |pointer|
-        Internal.require_size!(ciphertext, details.ciphertext_size, "ciphertext")
-        Internal.require_size!(secret_key, details.secret_key_size, "secret key")
-        shared_secret = Bytes.new(details.shared_secret_size)
+        Internal.require_size!(ciphertext, @details.ciphertext_size, "ciphertext")
+        Internal.require_size!(secret_key, @details.secret_key_size, "secret key")
+        shared_secret = Bytes.new(@details.shared_secret_size)
         status = LibOQS.kem_decaps(pointer, shared_secret, ciphertext, secret_key)
         Internal.check_status!("KEM decapsulation", status, clear_on_error: shared_secret)
         shared_secret
@@ -155,7 +155,7 @@ module Oqs
 
     private def validate_seed!(seed : Bytes, size : Int32, operation : String) : Nil
       if size == 0
-        raise UnsupportedOperationError.new("#{details.name} does not implement deterministic #{operation}")
+        raise UnsupportedOperationError.new("#{@details.name} does not implement deterministic #{operation}")
       end
       Internal.require_size!(seed, size, "seed")
     end
