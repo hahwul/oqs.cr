@@ -33,8 +33,8 @@ module Oqs
     LIBOQS_VERSION
   end
 
-  # Releases liboqs/OpenSSL thread-local state on the current thread.
-  # Call this after the thread's last liboqs operation, before it exits.
+  # Releases liboqs/OpenSSL thread-local state. Call it on the thread after
+  # its last liboqs operation and before it exits.
   def self.thread_stop : Nil
     LibOQS.thread_stop
   end
