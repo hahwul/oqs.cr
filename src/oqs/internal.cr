@@ -150,10 +150,11 @@ module Oqs
     end
 
     private def release : Nil
-      unless @pointer.null?
-        @release.call(@pointer)
-        @pointer = Pointer(T).null
-      end
+      pointer = @pointer
+      return if pointer.null?
+
+      @pointer = Pointer(T).null
+      @release.call(pointer)
     end
   end
 end

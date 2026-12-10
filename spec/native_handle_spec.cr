@@ -2,6 +2,18 @@ require "./spec_helper"
 
 module Oqs
   describe NativeHandle(Atomic(Int32)) do
+    it "does not release the same pointer again after a cleanup error" do
+      releases = Pointer(Atomic(Int32)).malloc(1, Atomic(Int32).new(0))
+      handle = NativeHandle.new(releases) do |pointer|
+        pointer.value.add(1)
+        raise "cleanup error"
+      end
+
+      expect_raises(Exception, "cleanup error") { handle.close }
+      handle.close
+      releases.value.get.should eq(1)
+    end
+
     it "allows concurrent calls and releases the pointer once after they finish" do
       releases = Pointer(Atomic(Int32)).malloc(1, Atomic(Int32).new(0))
       entered = Atomic(Int32).new(0)
