@@ -30,8 +30,11 @@ module Oqs
       public_key = Bytes.new(public_key_size)
       secret_key = Bytes.new(secret_key_size)
       status = yield public_key, secret_key
-      check_status!(operation, status, clear_on_error: secret_key)
+      check_status!(operation, status)
       KeyPair.new(public_key, secret_key)
+    rescue ex
+      Oqs.cleanse(secret_key) if secret_key
+      raise ex
     end
 
     def self.check_status!(operation : String, status : Int32, *, clear_on_error : Bytes? = nil) : Nil

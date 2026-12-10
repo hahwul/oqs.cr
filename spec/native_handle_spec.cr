@@ -126,3 +126,19 @@ describe "shared algorithm handles" do
     end
   end
 end
+
+module Oqs
+  describe Internal do
+    it "cleanses a partially generated secret when key generation raises" do
+      secret = Bytes.empty
+      expect_raises(ArgumentError, "key generation interrupted") do
+        Internal.keypair(1, 2, "test key generation") do |_, secret_key|
+          secret = secret_key
+          secret.fill(0xaa_u8)
+          raise ArgumentError.new("key generation interrupted")
+        end
+      end
+      secret.should eq(Bytes[0, 0])
+    end
+  end
+end
