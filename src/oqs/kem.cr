@@ -114,14 +114,13 @@ module Oqs
         Internal.require_size!(public_key, @details.public_key_size, "public key")
         validate_seed!(seed, @details.encapsulation_seed_size, "encapsulation") if seed
         ciphertext = Bytes.new(@details.ciphertext_size)
-        shared_secret = Bytes.new(@details.shared_secret_size)
-
-        status = if seed
-                   LibOQS.kem_encaps_derand(pointer, ciphertext, shared_secret, public_key, seed)
-                 else
-                   LibOQS.kem_encaps(pointer, ciphertext, shared_secret, public_key)
-                 end
-        Internal.check_status!("KEM encapsulation", status, clear_on_error: shared_secret)
+        shared_secret = Internal.secret_output(@details.shared_secret_size, "KEM encapsulation") do |buffer|
+          if seed
+            LibOQS.kem_encaps_derand(pointer, ciphertext, buffer, public_key, seed)
+          else
+            LibOQS.kem_encaps(pointer, ciphertext, buffer, public_key)
+          end
+        end
         Encapsulation.new(ciphertext, shared_secret)
       end
     end
@@ -132,10 +131,9 @@ module Oqs
       @handle.with_pointer do |pointer|
         Internal.require_size!(ciphertext, @details.ciphertext_size, "ciphertext")
         Internal.require_size!(secret_key, @details.secret_key_size, "secret key")
-        shared_secret = Bytes.new(@details.shared_secret_size)
-        status = LibOQS.kem_decaps(pointer, shared_secret, ciphertext, secret_key)
-        Internal.check_status!("KEM decapsulation", status, clear_on_error: shared_secret)
-        shared_secret
+        Internal.secret_output(@details.shared_secret_size, "KEM decapsulation") do |buffer|
+          LibOQS.kem_decaps(pointer, buffer, ciphertext, secret_key)
+        end
       end
     end
 
