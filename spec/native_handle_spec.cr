@@ -141,6 +141,36 @@ end
 
 module Oqs
   describe Internal do
+    it "transfers a shared secret only on success" do
+      result = Internal.secret_output(2, "test KEM") do |buffer|
+        buffer.fill(0xaa_u8)
+        0
+      end
+      result.should eq(Bytes[0xaa, 0xaa])
+    end
+
+    it "cleanses shared secret output on native errors and exceptions" do
+      secret = Bytes.empty
+      error = expect_raises(OperationError) do
+        Internal.secret_output(2, "test KEM") do |buffer|
+          secret = buffer
+          secret.fill(0xaa_u8)
+          -1
+        end
+      end
+      error.status.should eq(-1)
+      secret.should eq(Bytes[0, 0])
+
+      expect_raises(ArgumentError, "interrupted") do
+        Internal.secret_output(2, "test KEM") do |buffer|
+          secret = buffer
+          secret.fill(0xbb_u8)
+          raise ArgumentError.new("interrupted")
+        end
+      end
+      secret.should eq(Bytes[0, 0])
+    end
+
     it "cleanses a partially generated secret when the native status is nonzero" do
       secret = Bytes.empty
       error = expect_raises(OperationError) do

@@ -28,12 +28,19 @@ module Oqs
 
     def self.keypair(public_key_size : Int32, secret_key_size : Int32, operation : String, &) : KeyPair
       public_key = Bytes.new(public_key_size)
-      secret_key = Bytes.new(secret_key_size)
-      status = yield public_key, secret_key
-      check_status!(operation, status)
+      secret_key = secret_output(secret_key_size, operation) { |buffer| yield public_key, buffer }
       KeyPair.new(public_key, secret_key)
+    end
+
+    # Transfer ownership only after the native call succeeds. A raised
+    # exception and a nonzero return code both leave the output unusable.
+    def self.secret_output(size : Int32, operation : String, &) : Bytes
+      buffer = Bytes.new(size)
+      status = yield buffer
+      check_status!(operation, status)
+      buffer
     rescue ex
-      Oqs.cleanse(secret_key) if secret_key
+      Oqs.cleanse(buffer) if buffer
       raise ex
     end
 
