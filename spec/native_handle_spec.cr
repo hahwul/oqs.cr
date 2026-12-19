@@ -141,6 +141,39 @@ end
 
 module Oqs
   describe Internal do
+    it "returns only the reported signature bytes" do
+      signature = Internal.signature_output(3) do |buffer, size|
+        buffer.fill(0xaa_u8)
+        size.value = LibC::SizeT.new(2)
+        0
+      end
+      signature.should eq(Bytes[0xaa, 0xaa])
+    end
+
+    it "cleanses the full signature buffer on invalid lengths or interrupted signing" do
+      partial = Bytes.empty
+      {0, 3}.each do |length|
+        expect_raises(Error, /invalid signature size/) do
+          Internal.signature_output(2) do |buffer, size|
+            partial = buffer
+            buffer.fill(0xaa_u8)
+            size.value = LibC::SizeT.new(length)
+            0
+          end
+        end
+        partial.should eq(Bytes[0, 0])
+      end
+
+      expect_raises(ArgumentError, "interrupted") do
+        Internal.signature_output(2) do |buffer, _|
+          partial = buffer
+          buffer.fill(0xbb_u8)
+          raise ArgumentError.new("interrupted")
+        end
+      end
+      partial.should eq(Bytes[0, 0])
+    end
+
     it "transfers a shared secret only on success" do
       result = Internal.secret_output(2, "test KEM") do |buffer|
         buffer.fill(0xaa_u8)

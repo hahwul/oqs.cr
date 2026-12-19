@@ -92,26 +92,19 @@ module Oqs
         message, context = message.to_slice, context.to_slice
         Internal.require_buffer!(message, "message")
         validate_context!(context)
-        signature = Bytes.new(@details.signature_size)
         # A non-null pointer also works with native implementations that expect
         # an address when the message has zero length.
         empty = 0_u8
         message_pointer = message.empty? ? pointerof(empty) : message.to_unsafe
         message_size = LibC::SizeT.new(message.size)
-        signature_size = LibC::SizeT.new(0)
-
-        status = if context.empty?
-                   LibOQS.sig_sign(pointer, signature, pointerof(signature_size), message_pointer, message_size, secret_key)
-                 else
-                   LibOQS.sig_sign_with_ctx_str(pointer, signature, pointerof(signature_size),
-                     message_pointer, message_size, context, LibC::SizeT.new(context.size), secret_key)
-                 end
-        Internal.check_status!("signing", status, clear_on_error: signature)
-        unless 0 < signature_size <= signature.size
-          Oqs.cleanse(signature)
-          raise Error.new("liboqs returned an invalid signature size: #{signature_size}")
+        Internal.signature_output(@details.signature_size) do |signature, size|
+          if context.empty?
+            LibOQS.sig_sign(pointer, signature, size, message_pointer, message_size, secret_key)
+          else
+            LibOQS.sig_sign_with_ctx_str(pointer, signature, size,
+              message_pointer, message_size, context, LibC::SizeT.new(context.size), secret_key)
+          end
         end
-        signature[0, signature_size.to_i]
       end
     end
 

@@ -37,18 +37,25 @@ module Oqs
     def self.secret_output(size : Int32, operation : String, &) : Bytes
       buffer = Bytes.new(size)
       status = yield buffer
-      check_status!(operation, status)
+      raise OperationError.new(operation, status) unless status == 0
       buffer
     rescue ex
       Oqs.cleanse(buffer) if buffer
       raise ex
     end
 
-    def self.check_status!(operation : String, status : Int32, *, clear_on_error : Bytes? = nil) : Nil
-      return if status == 0
-
-      Oqs.cleanse(clear_on_error) if clear_on_error
-      raise OperationError.new(operation, status)
+    # A failed or interrupted signing call may leave partially written data.
+    # Validate the native length before handing the caller a view of the buffer.
+    def self.signature_output(capacity : Int32, &) : Bytes
+      size = LibC::SizeT.new(0)
+      signature = secret_output(capacity, "signing") do |buffer|
+        status = yield buffer, pointerof(size)
+        if status == 0 && !(0 < size <= capacity)
+          raise Error.new("liboqs returned an invalid signature size: #{size}")
+        end
+        status
+      end
+      signature[0, size.to_i]
     end
   end
 
