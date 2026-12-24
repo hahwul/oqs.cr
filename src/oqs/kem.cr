@@ -137,6 +137,18 @@ module Oqs
       end
     end
 
+    # Yields an encapsulation and returns the block result. Wipes the shared
+    # secret on exit, including exceptions. The ciphertext remains usable.
+    # The caller owns any copies and the optional seed.
+    def with_encapsulation(public_key : Bytes, *, seed : Bytes? = nil, &)
+      result = encapsulate(public_key, seed: seed)
+      begin
+        yield result
+      ensure
+        Oqs.cleanse(result.shared_secret)
+      end
+    end
+
     # Recovers a shared secret. Algorithms with implicit rejection can return a
     # different secret when a ciphertext of the correct size is invalid.
     def decapsulate(ciphertext : Bytes, secret_key : Bytes) : Bytes
