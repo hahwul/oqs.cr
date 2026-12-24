@@ -35,13 +35,15 @@ module Oqs
     # Transfer ownership only after the native call succeeds. A raised
     # exception and a nonzero return code both leave the output unusable.
     def self.secret_output(size : Int32, operation : String, &) : Bytes
+      transferred = false
       buffer = Bytes.new(size)
       status = yield buffer
       raise OperationError.new(operation, status) unless status == 0
+      transferred = true
       buffer
-    rescue ex
-      Oqs.cleanse(buffer) if buffer
-      raise ex
+    ensure
+      # A nonlocal block exit can bypass both the status check and rescue.
+      Oqs.cleanse(buffer) if buffer && !transferred
     end
 
     # A failed or interrupted signing call may leave partially written data.

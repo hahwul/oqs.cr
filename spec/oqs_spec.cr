@@ -434,3 +434,26 @@ describe "Scoped decapsulation" do
     end
   end
 end
+
+describe "Scoped random bytes" do
+  it "clears temporary storage on success and exceptions" do
+    saved = Bytes.empty
+    result = Oqs.with_random_bytes(3) do |bytes|
+      saved = bytes
+      bytes.fill(7_u8)
+      :done
+    end
+    result.should eq(:done)
+    saved.should eq(Bytes[0, 0, 0])
+    expect_raises(ArgumentError, "interrupted") do
+      Oqs.with_random_bytes(2) do |bytes|
+        saved = bytes
+        bytes.fill(8_u8)
+        raise ArgumentError.new("interrupted")
+      end
+    end
+    saved.should eq(Bytes[0, 0])
+    Oqs.with_random_bytes(0, &.empty?).should be_true
+    expect_raises(ArgumentError) { Oqs.with_random_bytes(-1) { fail "unexpected block" } }
+  end
+end
