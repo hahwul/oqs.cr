@@ -62,12 +62,14 @@ module Oqs
   private class AlgorithmCatalog
     private record Entry, name : String, enabled : Bool
 
-    @entries = {} of String => Entry
+    @entries : Hash(String, Entry)
     @max_name_size = 0
 
     def initialize(count : Int32, &)
       @supported = Array(String).new(count)
       @enabled = Array(String).new(count)
+      # Each algorithm contributes its canonical name and at most one alias.
+      @entries = Hash(String, Entry).new(initial_capacity: count * 2)
 
       count.times do |index|
         name, enabled = yield index
