@@ -75,6 +75,8 @@ module Oqs
         name, enabled = yield index
         @supported << name
         @enabled << name if enabled
+        # Keep the lookup index ASCII-only so exact hits need no encoding scan.
+        next unless name.ascii_only?
         entry = Entry.new(name, enabled)
         @entries[name] = entry
         @entries[name.downcase(:ascii)] = entry
@@ -104,9 +106,9 @@ module Oqs
     end
 
     private def lookup(name : String) : Entry?
-      return nil if name.bytesize > @max_name_size || !name.ascii_only?
+      return nil if name.bytesize > @max_name_size
 
-      @entries.fetch(name) { @entries[name.downcase(:ascii)]? }
+      @entries.fetch(name) { @entries[name.downcase(:ascii)]? if name.ascii_only? }
     end
   end
 
