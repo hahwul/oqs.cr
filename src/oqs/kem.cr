@@ -106,6 +106,18 @@ module Oqs
       end
     end
 
+    # Yields a generated key pair and wipes its secret key on block exit,
+    # including when the block raises. Copies made by the block remain
+    # the caller's responsibility. Returns the block's result.
+    def with_keypair(*, seed : Bytes? = nil, &)
+      pair = keypair(seed: seed)
+      begin
+        yield pair
+      ensure
+        Oqs.cleanse(pair.secret_key)
+      end
+    end
+
     # Encapsulates a shared secret for *public_key*. An explicit seed supplies
     # all randomness for deterministic encapsulation and must be kept as
     # private as the shared secret.

@@ -353,3 +353,30 @@ describe Oqs::Signature do
     expect_raises(Oqs::ClosedError) { scheme.keypair }
   end
 end
+
+describe "Scoped key pairs" do
+  it "wipes secret storage on success and failure while preserving the block result" do
+    {Oqs::KEM, Oqs::Signature}.each do |family|
+      family.open(family.enabled_algorithms.first) do |algorithm|
+        secret = Bytes.empty
+        result = algorithm.with_keypair do |pair|
+          secret = pair.secret_key
+          secret.fill(42_u8)
+          :done
+        end
+        result.should eq(:done)
+        secret.should_not be_empty
+        secret.all?(&.zero?).should be_true
+
+        expect_raises(ArgumentError, "block failed") do
+          algorithm.with_keypair do |pair|
+            secret = pair.secret_key
+            secret.fill(42_u8)
+            raise ArgumentError.new("block failed")
+          end
+        end
+        secret.all?(&.zero?).should be_true
+      end
+    end
+  end
+end

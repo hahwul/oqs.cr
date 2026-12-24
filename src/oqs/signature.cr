@@ -85,6 +85,18 @@ module Oqs
       end
     end
 
+    # Yields a generated key pair and wipes its secret key on block exit,
+    # including when the block raises. Copies made by the block remain
+    # the caller's responsibility. Returns the block's result.
+    def with_keypair(&)
+      pair = keypair
+      begin
+        yield pair
+      ensure
+        Oqs.cleanse(pair.secret_key)
+      end
+    end
+
     # Signs the bytes of *message*. A non-empty *context* requires algorithm support.
     def sign(message : Bytes | String, secret_key : Bytes, *, context : Bytes | String = "") : Bytes
       @handle.with_pointer do |pointer|
