@@ -62,17 +62,21 @@ module Oqs
   private class AlgorithmCatalog
     private record Entry, name : String, enabled : Bool
 
-    @entries = {} of String => Entry
+    @entries : Hash(String, Entry)
     @max_name_size = 0
 
     def initialize(count : Int32, &)
       @supported = Array(String).new(count)
       @enabled = Array(String).new(count)
+      # Each algorithm contributes its canonical name and at most one alias.
+      @entries = Hash(String, Entry).new(initial_capacity: count * 2)
 
       count.times do |index|
         name, enabled = yield index
         @supported << name
         @enabled << name if enabled
+        # Keep the lookup index ASCII-only so exact hits need no encoding scan.
+        next unless name.ascii_only?
         entry = Entry.new(name, enabled)
         @entries[name] = entry
         @entries[name.downcase(:ascii)] = entry
@@ -102,9 +106,9 @@ module Oqs
     end
 
     private def lookup(name : String) : Entry?
-      return nil if name.bytesize > @max_name_size || !name.ascii_only?
+      return nil if name.bytesize > @max_name_size
 
-      @entries.fetch(name) { @entries[name.downcase(:ascii)]? }
+      @entries.fetch(name) { @entries[name.downcase(:ascii)]? if name.ascii_only? }
     end
   end
 

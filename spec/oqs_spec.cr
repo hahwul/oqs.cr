@@ -112,6 +112,8 @@ describe "algorithm catalogs" do
         family.enabled?(name.upcase).should be_true
       end
       family.supported?("non-ASCII-₀").should be_false
+      family.supported?(String.new(Bytes[0xff])).should be_false
+      family.supported?(enabled.first + "\0").should be_false
     end
   end
 
