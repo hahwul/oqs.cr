@@ -48,6 +48,17 @@ module Oqs
     random_bytes!(Bytes.new(size))
   end
 
+  # Yields temporary random bytes and returns the block result. Wipes the
+  # buffer on every block exit. Callers are responsible for any copies.
+  def self.with_random_bytes(size : Int, &)
+    bytes = random_bytes(size)
+    begin
+      yield bytes
+    ensure
+      cleanse(bytes)
+    end
+  end
+
   # Fills a writable *buffer* with cryptographically random bytes and returns it.
   def self.random_bytes!(buffer : Bytes) : Bytes
     Internal.require_writable!(buffer)
