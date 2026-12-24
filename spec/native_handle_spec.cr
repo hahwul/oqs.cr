@@ -174,6 +174,16 @@ module Oqs
       partial.should eq(Bytes[0, 0])
     end
 
+    it "cleanses partial output on early block exit" do
+      partial = Bytes.empty
+      Internal.secret_output(2, "interrupted") do |buffer|
+        partial = buffer
+        buffer.fill(0xaa_u8)
+        break Bytes.empty
+      end
+      partial.should eq(Bytes[0, 0])
+    end
+
     it "transfers a shared secret only on success" do
       result = Internal.secret_output(2, "test KEM") do |buffer|
         buffer.fill(0xaa_u8)
