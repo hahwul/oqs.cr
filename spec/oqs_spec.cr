@@ -406,3 +406,31 @@ describe "Scoped encapsulation" do
     end
   end
 end
+
+describe "Scoped decapsulation" do
+  it "clears the recovered secret and leaves caller buffers usable" do
+    Oqs::KEM.open(Oqs::KEM::ML_KEM_768) do |kem|
+      kem.with_keypair do |pair|
+        kem.with_encapsulation(pair.public_key) do |result|
+          saved = Bytes.empty
+          ok = kem.with_decapsulation(result.ciphertext, pair.secret_key) do |secret|
+            saved = secret
+            Oqs.secure_compare(secret, result.shared_secret)
+          end
+          ok.should be_true
+          saved.size.should eq(kem.details.shared_secret_size)
+          saved.all?(&.zero?).should be_true
+          expect_raises(ArgumentError, "stop") do
+            kem.with_decapsulation(result.ciphertext, pair.secret_key) do |secret|
+              Oqs.secure_compare(secret, result.shared_secret).should be_true
+              saved = secret
+              saved.fill(42_u8)
+              raise ArgumentError.new("stop")
+            end
+          end
+          saved.all?(&.zero?).should be_true
+        end
+      end
+    end
+  end
+end

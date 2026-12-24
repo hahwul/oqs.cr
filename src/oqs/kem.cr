@@ -161,6 +161,17 @@ module Oqs
       end
     end
 
+    # Yields the recovered secret and wipes it on all block exits. Returns the
+    # block result. The caller retains ownership of inputs and any copies.
+    def with_decapsulation(ciphertext : Bytes, secret_key : Bytes, &)
+      secret = decapsulate(ciphertext, secret_key)
+      begin
+        yield secret
+      ensure
+        Oqs.cleanse(secret)
+      end
+    end
+
     # Rejects new calls and waits for active calls before freeing the handle.
     def close : Nil
       @handle.close
