@@ -3,7 +3,7 @@ require "./oqs/errors"
 
 # Crystal bindings for the Open Quantum Safe liboqs library.
 module Oqs
-  VERSION = "0.1.0"
+  VERSION = "0.2.0"
 
   # Initialize CPU dispatch before the algorithm catalogs query liboqs.
   LibOQS.init
