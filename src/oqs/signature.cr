@@ -29,6 +29,16 @@ module Oqs
       CATALOG.enabled_algorithms
     end
 
+    # Yields supported algorithm names in catalog order without copying the list.
+    def self.each_supported_algorithm(& : String ->) : Nil
+      CATALOG.each_supported_algorithm { |name| yield name }
+    end
+
+    # Yields enabled algorithm names in catalog order without copying the list.
+    def self.each_enabled_algorithm(& : String ->) : Nil
+      CATALOG.each_enabled_algorithm { |name| yield name }
+    end
+
     def self.supported?(name : String) : Bool
       CATALOG.supported?(name)
     end

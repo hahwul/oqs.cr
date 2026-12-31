@@ -94,6 +94,16 @@ module Oqs
       @enabled.dup
     end
 
+    # Yields supported algorithm names in catalog order without copying the list.
+    def each_supported_algorithm(& : String ->) : Nil
+      @supported.each { |name| yield name }
+    end
+
+    # Yields enabled algorithm names in catalog order without copying the list.
+    def each_enabled_algorithm(& : String ->) : Nil
+      @enabled.each { |name| yield name }
+    end
+
     def supported?(name : String) : Bool
       !lookup(name).nil?
     end
