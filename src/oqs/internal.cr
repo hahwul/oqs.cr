@@ -64,14 +64,16 @@ module Oqs
   private class AlgorithmCatalog
     private record Entry, name : String, enabled : Bool
 
-    @entries : Hash(Bytes, Entry)
+    @entries : Hash(String, Entry)
+    @folded : Hash(Bytes, Entry)
     @max_name_size = 0
 
     def initialize(count : Int32, &)
       @supported = Array(String).new(count)
       @enabled = Array(String).new(count)
       # Each algorithm contributes its canonical name and at most one alias.
-      @entries = Hash(Bytes, Entry).new(initial_capacity: count * 2)
+      @entries = Hash(String, Entry).new(initial_capacity: count * 2)
+      @folded = Hash(Bytes, Entry).new(initial_capacity: count)
 
       count.times do |index|
         name, enabled = yield index
@@ -80,8 +82,11 @@ module Oqs
         # Keep the lookup index ASCII-only so exact hits need no encoding scan.
         next unless name.ascii_only?
         entry = Entry.new(name, enabled)
-        @entries[name.to_slice] = entry
-        @entries[name.downcase(:ascii).to_slice.dup] = entry
+        lower = name.downcase(:ascii)
+        @entries[name] = entry
+        @entries[lower] = entry
+        # Share the immutable alias bytes with the fallback index.
+        @folded[lower.to_slice] = entry
         @max_name_size = Math.max(@max_name_size, name.bytesize)
       end
     end
@@ -120,19 +125,19 @@ module Oqs
     private def lookup(name : String) : Entry?
       return nil if name.bytesize > @max_name_size
 
-      bytes = name.to_slice
-      @entries.fetch(bytes) do
+      @entries.fetch(name) do
+        bytes = name.to_slice
         # Only public ASCII identifiers are indexed. Keep the folded key
         # on the stack for common names and never retain the query buffer.
         if bytes.size > 64
-          return @entries[name.downcase(:ascii).to_slice]? if name.ascii_only?
+          return @entries[name.downcase(:ascii)]? if name.ascii_only?
           return
         end
         folded = uninitialized UInt8[64]
         bytes.each_with_index do |byte, i|
           folded[i] = byte.chr.downcase(:ascii).ord.to_u8
         end
-        @entries[folded.to_slice[0, bytes.size]]?
+        @folded[folded.to_slice[0, bytes.size]]?
       end
     end
   end
