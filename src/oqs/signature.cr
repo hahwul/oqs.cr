@@ -29,6 +29,17 @@ module Oqs
       CATALOG.enabled_algorithms
     end
 
+    # Reads one supported name without copying the list. Negative indices
+    # count from the end and out-of-range indices return nil, like Array#[]?.
+    def self.supported_algorithm_at?(index : Int) : String?
+      CATALOG.supported_algorithm_at?(index)
+    end
+
+    # Reads one enabled name with the same indexing as enabled_algorithms.
+    def self.enabled_algorithm_at?(index : Int) : String?
+      CATALOG.enabled_algorithm_at?(index)
+    end
+
     # Yields supported algorithm names in catalog order without copying the list.
     def self.each_supported_algorithm(& : String ->) : Nil
       CATALOG.each_supported_algorithm { |name| yield name }
