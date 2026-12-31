@@ -222,3 +222,4 @@ kem-supported	stride	64	3916527423
 kem-enabled	front	1	2212294583
 kem-enabled	front	4	4088798008
 kem-enabled	front	16	1212055764
+kem-enabled	front	64	3916527423
