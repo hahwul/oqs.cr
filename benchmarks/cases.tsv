@@ -237,3 +237,4 @@ kem-enabled	outside	16	1212055764
 kem-enabled	outside	64	3916527423
 kem-enabled	stride	1	2212294583
 kem-enabled	stride	4	4088798008
+kem-enabled	stride	16	1212055764
