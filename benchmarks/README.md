@@ -19,3 +19,9 @@ and dependencies, run on an idle machine and repeat noisy cases. Checksums flag
 changes in the measured result and supplement the full spec suite.
 
 Scale is the minimum public algorithm name length in bytes. Fixtures filter public catalog strings. Each count is checked against the local liboqs snapshot, so the expected boolean also works with a reduced build. No cryptographic operations are timed.
+
+Name lookup cases compare public identifiers against the installed supported and enabled lists. Scale counts queries per batch. The checked difference stays zero across builds with different catalogs. No cryptographic operations are measured.
+
+Use `--fixed` to run exactly 100 operations per case in a single batch.
+This mode reports the mean per operation and is intended for whole-process measurements.
+Without that flag the runner uses warmed batches as described above.
