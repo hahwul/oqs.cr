@@ -1,3 +1,4 @@
 # operation	fixture	scale	crc32
 supported-kem	all	1	4261170317
 supported-kem	all	9	4261170317
+supported-kem	all	16	4261170317
