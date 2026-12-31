@@ -25,3 +25,5 @@ Name lookup cases compare public identifiers against the installed supported and
 Use `--fixed` to run exactly 100 operations per case in a single batch.
 This mode reports the mean per operation and is intended for whole-process measurements.
 Without that flag the runner uses warmed batches as described above.
+
+Indexed public name cases model independent lookups. Older versions copy the public list on each call. A caller already holding a snapshot can index that array directly. Each batch checks the exact names against the installed catalog and returns the number of queries. No cryptographic operation is timed.

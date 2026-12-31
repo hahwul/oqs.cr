@@ -99,6 +99,14 @@ module Oqs
       @enabled.dup
     end
 
+    def supported_algorithm_at?(index : Int) : String?
+      @supported[index]?
+    end
+
+    def enabled_algorithm_at?(index : Int) : String?
+      @enabled[index]?
+    end
+
     # Yields supported algorithm names in catalog order without copying the list.
     def each_supported_algorithm(& : String ->) : Nil
       @supported.each { |name| yield name }
