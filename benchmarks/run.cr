@@ -3,6 +3,17 @@ require "digest/crc32"
 
 # Measure the operation only. Keep the result live and verify it outside the loop.
 private def measure(&)
+  # A fixed amount of work lets external tools compare CPU time and peak RSS.
+  if ARGV.includes?("--fixed")
+    before = GC.stats.total_bytes
+    start = Time.instant
+    value = yield
+    99.times { value = yield }
+    elapsed = (Time.instant - start).total_nanoseconds
+    allocated = GC.stats.total_bytes - before
+    return {Digest::CRC32.checksum(value.to_s), elapsed / 100, allocated / 100}
+  end
+
   value = yield
   count = 1
   loop do
@@ -41,6 +52,10 @@ private def scan(catalog, enabled, pattern, length)
 end
 
 private def run_case(op, fixture, size)
+  if op.in?({"kem-known", "kem-active", "sig-known", "sig-active", "families"})
+    return run_extended_case(op, fixture, size)
+  end
+
   pattern = fixture == "all" ? "" : fixture
   enabled = op.starts_with?("enabled")
   kem = op.ends_with?("kem") || op == "both"
@@ -60,6 +75,47 @@ private def run_case(op, fixture, size)
     count += scan(Oqs::Signature, enabled, pattern, size) if sig
     raise "Inconsistent catalog" unless count == expected
     count == expected
+  end
+end
+
+private def run_extended_case(op, fixture, size)
+  kem = Oqs::KEM.supported_algorithms
+  sig = Oqs::Signature.supported_algorithms
+  kem_enabled = Oqs::KEM.enabled_algorithms
+  sig_enabled = Oqs::Signature.enabled_algorithms
+  names = Array.new(size) do |i|
+    pool = op.starts_with?("sig") || (op == "families" && i.odd?) ? sig : kem
+    name = pool.empty? ? "Unknown" : pool[i % pool.size]
+    case fixture
+    when "canonical"  then name
+    when "upper"      then name.upcase(:ascii)
+    when "mixed-case" then name.chars.map_with_index { |ch, j| j.even? ? ch.upcase : ch.downcase }.join
+    when "unknown"    then "Unknown-#{i}"
+    when "suffix"     then "#{name}?"
+    else                   raise "Unknown spelling"
+    end
+  end
+  expected = names.count do |name|
+    set = case op
+          when "kem-known"  then kem
+          when "kem-active" then kem_enabled
+          when "sig-known"  then sig
+          when "sig-active" then sig_enabled
+          else                   kem + sig
+          end
+    set.any? { |candidate| candidate.downcase(:ascii) == name.downcase(:ascii) }
+  end
+  measure do
+    found = case op
+            when "kem-known"  then names.count { |n| Oqs::KEM.supported?(n) }
+            when "kem-active" then names.count { |n| Oqs::KEM.enabled?(n) }
+            when "sig-known"  then names.count { |n| Oqs::Signature.supported?(n) }
+            when "sig-active" then names.count { |n| Oqs::Signature.enabled?(n) }
+            when "families"   then names.count { |n| Oqs::KEM.supported?(n) || Oqs::Signature.supported?(n) }
+            else                   raise "Unknown catalog"
+            end
+    raise "Catalog mismatch" unless found == expected
+    found - expected
   end
 end
 
