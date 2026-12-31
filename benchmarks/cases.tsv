@@ -240,3 +240,4 @@ kem-enabled	stride	4	4088798008
 kem-enabled	stride	16	1212055764
 kem-enabled	stride	64	3916527423
 sig-supported	front	1	2212294583
+sig-supported	front	4	4088798008
