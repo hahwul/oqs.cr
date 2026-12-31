@@ -52,6 +52,10 @@ private def scan(catalog, enabled, pattern, length)
 end
 
 private def run_case(op, fixture, size)
+  if op.in?({"kem-supported", "kem-enabled", "sig-supported", "sig-enabled", "both-catalogs"})
+    return run_batch_case(op, fixture, size)
+  end
+
   if op.in?({"kem-known", "kem-active", "sig-known", "sig-active", "families"})
     return run_extended_case(op, fixture, size)
   end
@@ -116,6 +120,62 @@ private def run_extended_case(op, fixture, size)
             end
     raise "Catalog mismatch" unless found == expected
     found - expected
+  end
+end
+
+# Keep a snapshot fallback so the same workload can run on older revisions.
+private def catalog_sample(catalog, active, indices)
+  result = Array(String?).new(indices.size)
+  indices.each do |i|
+    if catalog.responds_to?(:supported_algorithm_at?)
+      result << (active ? catalog.enabled_algorithm_at?(i) : catalog.supported_algorithm_at?(i))
+    else
+      result << (active ? catalog.enabled_algorithms[i]? : catalog.supported_algorithms[i]?)
+    end
+  end
+  result
+end
+
+private def run_batch_case(op, fixture, size)
+  active = op.ends_with?("-enabled")
+  use_kem = op.starts_with?("kem-")
+  pool = if use_kem
+           active ? Oqs::KEM.enabled_algorithms : Oqs::KEM.supported_algorithms
+         else
+           active ? Oqs::Signature.enabled_algorithms : Oqs::Signature.supported_algorithms
+         end
+  indices = Array.new(size) do |i|
+    case fixture
+    when "front"         then i
+    when "back"          then -i - 1
+    when "around-middle" then pool.size//2 + (i % 5) - 2
+    when "outside"       then pool.size + i
+    when "stride"        then (i*7) % Math.max(1, pool.size)
+    else                      raise "Unknown index"
+    end
+  end
+  expected = indices.map { |i| pool[i]? }
+  if op == "both-catalogs"
+    other = Oqs::KEM.supported_algorithms
+    expected_other = indices.map { |i| other[i]? }
+    measure do
+      a = catalog_sample(Oqs::KEM, false, indices)
+      b = catalog_sample(Oqs::Signature, false, indices)
+      raise "Catalog mismatch" unless a == expected_other && b == expected
+      a.size + b.size
+    end
+  elsif use_kem
+    measure do
+      actual = catalog_sample(Oqs::KEM, active, indices)
+      raise "Catalog mismatch" unless actual == expected
+      actual.size
+    end
+  else
+    measure do
+      actual = catalog_sample(Oqs::Signature, active, indices)
+      raise "Catalog mismatch" unless actual == expected
+      actual.size
+    end
   end
 end
 
